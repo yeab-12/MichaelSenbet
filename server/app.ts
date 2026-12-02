@@ -169,7 +169,13 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     const originHeader = req.headers.origin;
     if (typeof originHeader === 'string' && originHeader.length > 0) {
       const host = req.get('host');
-      if (isOriginAllowed(originHeader, host, allowedOrigins)) {
+      const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+        .split(',')[0]
+        .trim();
+      const allowed =
+        isOriginAllowed(originHeader, host, allowedOrigins) ||
+        (forwardedHost ? isOriginAllowed(originHeader, forwardedHost, allowedOrigins) : false);
+      if (allowed) {
         res.setHeader('Access-Control-Allow-Origin', originHeader);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Credentials', 'true');

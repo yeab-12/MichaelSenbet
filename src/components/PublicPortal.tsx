@@ -100,6 +100,7 @@ export const PublicPortal: React.FC = () => {
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [isLoginSubmitting, setIsLoginSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   // Forgot & Reset Password State (cookie-safe, no localStorage tokens)
@@ -304,23 +305,35 @@ export const PublicPortal: React.FC = () => {
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoginSubmitting) return;
     setLoginError(null);
+    setIsLoginSubmitting(true);
     try {
       const res = await apiFetch('/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+        body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword }),
       });
-      const { data } = await parseApiJsonSafe(res);
+      const { data, isJson } = await parseApiJsonSafe(res);
       if (res.ok && data?.success && data?.user) {
         setCurrentUser(data.user);
         triggerRefresh();
         showToast(`${pickLang(lang, 'እንኳን ደህና መጡ', 'Welcome back', 'Baga nagaan dhuftan')} ${data.user.name}!`, 'success');
         setActiveTab('dashboard');
+      } else if (data?.message) {
+        setLoginError(data.message);
+      } else if (!isJson) {
+        setLoginError(
+          pickLang(
+            lang,
+            `መግባት አልተቻለም (HTTP ${res.status})። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።`,
+            `Sign in failed (HTTP ${res.status}). Please try again shortly.`,
+            `Seenuun hin dandaʼamne (HTTP ${res.status}). Maaloo irra deebiʼaa yaalaa.`
+          )
+        );
       } else {
         setLoginError(
-          data?.message ||
-            pickLang(lang, 'መግባት አልተቻለም። እባክዎ እንደገና ይሞክሩ።', 'Sign in failed. Please try again.', 'Seenuun hin dandaʼamne.')
+          pickLang(lang, 'መግባት አልተቻለም። እባክዎ እንደገና ይሞክሩ።', 'Sign in failed. Please try again.', 'Seenuun hin dandaʼamne.')
         );
       }
     } catch {
@@ -332,6 +345,8 @@ export const PublicPortal: React.FC = () => {
           'Sarvarii waliin wal qunnamuun hin dandaʼamne.'
         )
       );
+    } finally {
+      setIsLoginSubmitting(false);
     }
   };
 
@@ -361,15 +376,15 @@ export const PublicPortal: React.FC = () => {
             name: result.user.displayName || result.user.email.split('@')[0],
           }),
         });
-        const data = await res.json();
-        if (data.success && data.user) {
+        const { data } = await parseApiJsonSafe(res);
+        if (res.ok && data?.success && data?.user) {
           setCurrentUser(data.user);
           triggerRefresh();
           showToast(data.user.name, 'success');
           setActiveTab('dashboard');
         } else {
-          setLoginError(data.message || 'Awaiting administrator approval');
-          showToast(data.message || 'Pending admin approval', 'info');
+          setLoginError(data?.message || `Sign in pending or unavailable (HTTP ${res.status})`);
+          showToast(data?.message || 'Pending admin approval', 'info');
         }
       }
     } catch (err: any) {
@@ -1098,9 +1113,10 @@ export const PublicPortal: React.FC = () => {
             </div>
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#C9A646] hover:bg-[#D4AF37] text-[#0C1425] text-sm font-bold cursor-pointer"
+              disabled={isLoginSubmitting}
+              className="w-full py-2.5 rounded-xl bg-[#C9A646] hover:bg-[#D4AF37] disabled:opacity-60 text-[#0C1425] text-sm font-bold cursor-pointer"
             >
-              {t.login}
+              {isLoginSubmitting ? t.connecting : t.login}
             </button>
             <button
               type="button"

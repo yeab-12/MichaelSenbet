@@ -61,42 +61,56 @@ export function createAuthRouter(emailProvider: EmailProvider): express.Router {
     });
   });
 
-  router.post('/switch-role', validateBody(switchRoleSchema), (req, res) => {
-    if (!isDemoRoleSwitcherEnabled()) {
-      return res.status(403).json({
-        success: false,
-        code: 'DEMO_ROLE_SWITCH_DISABLED',
-        message: 'Quick role switching is disabled in production. Please sign in with email and password.',
+  router.post('/switch-role', validateBody(switchRoleSchema), async (req, res) => {
+    try {
+      if (!isDemoRoleSwitcherEnabled()) {
+        return res.status(403).json({
+          success: false,
+          code: 'DEMO_ROLE_SWITCH_DISABLED',
+          message: 'Quick role switching is disabled in production. Please sign in with email and password.',
+        });
+      }
+
+      const { role } = (req as any).validatedBody;
+      revokeSessionFromReq(req, res);
+
+      if (role === 'PUBLIC') {
+        await repo.persistSessionMutation();
+        return res.json({ success: true, user: GUEST_USER });
+      }
+
+      const match = repo.data.users.find((u) => u.role === role && u.status === 'ACTIVE');
+      if (!match) {
+        return res.status(400).json({ success: false, message: 'Role account not found' });
+      }
+
+      const { csrfToken } = createSessionForUser(req, res, match.id, undefined, { deferSave: true });
+      addAuditLog(match.id, match.name, 'ROLE_SWITCH', `Switched active browser session to role: ${role}`, match.id);
+      const latestLog = repo.data.auditLogs[0];
+      await repo.persistSessionMutation({
+        newAuditLogs: latestLog ? [latestLog] : [],
       });
+
+      const safe = sanitizeUserForCaller(
+        match,
+        {
+          id: match.id,
+          role: match.role,
+          canViewPastoralFields: match.canViewPastoralFields,
+        },
+        repo.data.rolePermissions
+      );
+      return res.json({ success: true, user: safe, csrfToken });
+    } catch (err) {
+      console.error('[Switch Role Error]', err instanceof Error ? err.message : err);
+      if (!res.headersSent) {
+        return res.status(500).json({
+          success: false,
+          code: 'SWITCH_ROLE_FAILED',
+          message: 'Unable to switch role right now. Please try again.',
+        });
+      }
     }
-
-    const { role } = (req as any).validatedBody;
-    revokeSessionFromReq(req, res);
-
-    if (role === 'PUBLIC') {
-      repo.save();
-      return res.json({ success: true, user: GUEST_USER });
-    }
-
-    const match = repo.data.users.find((u) => u.role === role && u.status === 'ACTIVE');
-    if (!match) {
-      return res.status(400).json({ success: false, message: 'Role account not found' });
-    }
-
-    const { csrfToken } = createSessionForUser(req, res, match.id);
-    addAuditLog(match.id, match.name, 'ROLE_SWITCH', `Switched active browser session to role: ${role}`, match.id);
-    repo.save();
-
-    const safe = sanitizeUserForCaller(
-      match,
-      {
-        id: match.id,
-        role: match.role,
-        canViewPastoralFields: match.canViewPastoralFields,
-      },
-      repo.data.rolePermissions
-    );
-    return res.json({ success: true, user: safe, csrfToken });
   });
 
   const registerLimit = rateLimiter.middleware('register', 10, 15 * 60 * 1000);
@@ -414,65 +428,88 @@ export function createAuthRouter(emailProvider: EmailProvider): express.Router {
   });
 
   const loginLimit = rateLimiter.middleware('login', 15, 15 * 60 * 1000);
-  router.post('/login', loginLimit, validateBody(loginSchema), (req, res) => {
-    const { email, password } = (req as any).validatedBody;
-    const normalized = email.toLowerCase().trim();
-    const user = repo.data.users.find((u) => u.email.toLowerCase() === normalized);
+  router.post('/login', loginLimit, validateBody(loginSchema), async (req, res) => {
+    try {
+      const { email, password } = (req as any).validatedBody;
+      const normalized = email.toLowerCase().trim();
+      const user = await repo.findUserByEmail(normalized);
 
-    if (user && user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) {
-      const waitMins = Math.ceil((new Date(user.lockedUntil).getTime() - Date.now()) / 60000);
-      return res.status(423).json({
-        success: false,
-        code: 'ACCOUNT_LOCKED',
-        message: `ተደጋጋሚ የተሳሳተ ሙከራ ስለተደረገ መለያው ለ ${waitMins} ደቂቃ ተቆልፏል። (Account temporarily locked for ${waitMins} minutes after repeated failed logins.)`,
-      });
-    }
-
-    if (!user || !verifyPassword(password, user.passwordHash)) {
-      if (user) {
-        user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
-        if (user.failedLoginAttempts >= 5) {
-          user.lockedUntil = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-          addAuditLog(user.id, user.name, 'ACCOUNT_LOCKED', 'Locked 15m after 5 consecutive failed logins', user.id);
-        } else {
-          addAuditLog(user.id, user.name, 'LOGIN_FAILED', `Failed password attempt #${user.failedLoginAttempts}`, user.id);
-        }
-        repo.save();
+      if (user && user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) {
+        const waitMins = Math.ceil((new Date(user.lockedUntil).getTime() - Date.now()) / 60000);
+        return res.status(423).json({
+          success: false,
+          code: 'ACCOUNT_LOCKED',
+          message: `ተደጋጋሚ የተሳሳተ ሙከራ ስለተደረገ መለያው ለ ${waitMins} ደቂቃ ተቆልፏል። (Account temporarily locked for ${waitMins} minutes after repeated failed logins.)`,
+        });
       }
-      return res.status(401).json({
-        success: false,
-        message: 'የገባው ኢሜይል ወይም የይለፍ ቃል ትክክል አይደለም (Invalid email or password)',
-      });
-    }
 
-    if (user.status === 'PENDING_APPROVAL') {
-      return res.status(403).json({
-        success: false,
-        message: 'የተጠቃሚ መለያዎ እስካሁን አልጸደቀም። እባክዎ የአስተዳዳሪውን ውሳኔ በትዕግሥት ይጠብቁ። (Registration pending administrator approval)',
-      });
-    }
-    if (user.status === 'REJECTED') {
-      return res.status(403).json({
-        success: false,
-        message: `ምዝገባዎ ውድቅ ተደርጓል: ${user.rejectionReason || 'ያልተሟላ መረጃ'}`,
-      });
-    }
+      if (!user || !verifyPassword(password, user.passwordHash)) {
+        if (user) {
+          user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
+          if (user.failedLoginAttempts >= 5) {
+            user.lockedUntil = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+            addAuditLog(user.id, user.name, 'ACCOUNT_LOCKED', 'Locked 15m after 5 consecutive failed logins', user.id);
+          } else {
+            addAuditLog(user.id, user.name, 'LOGIN_FAILED', `Failed password attempt #${user.failedLoginAttempts}`, user.id);
+          }
+          const failLog = repo.data.auditLogs[0];
+          await repo.persistSessionMutation({
+            updatedUser: user,
+            newAuditLogs: failLog ? [failLog] : [],
+          });
+        }
+        return res.status(401).json({
+          success: false,
+          code: 'INVALID_CREDENTIALS',
+          message: 'የገባው ኢሜይል ወይም የይለፍ ቃል ትክክል አይደለም (Invalid email or password)',
+        });
+      }
 
-    user.failedLoginAttempts = 0;
-    delete user.lockedUntil;
-    const { csrfToken } = createSessionForUser(req, res, user.id);
-    addAuditLog(user.id, user.name, 'USER_LOGIN', 'User logged in via email/password', user.id);
-    repo.save();
+      if (user.status === 'PENDING_APPROVAL') {
+        return res.status(403).json({
+          success: false,
+          code: 'PENDING_APPROVAL',
+          message: 'የተጠቃሚ መለያዎ እስካሁን አልጸደቀም። እባክዎ የአስተዳዳሪውን ውሳኔ በትዕግሥት ይጠብቁ። (Registration pending administrator approval)',
+        });
+      }
+      if (user.status === 'REJECTED') {
+        return res.status(403).json({
+          success: false,
+          code: 'REGISTRATION_REJECTED',
+          message: `ምዝገባዎ ውድቅ ተደርጓል: ${user.rejectionReason || 'ያልተሟላ መረጃ'}`,
+        });
+      }
 
-    res.json({
-      success: true,
-      user: sanitizeUserForCaller(
-        user,
-        { id: user.id, role: user.role, canViewPastoralFields: user.canViewPastoralFields },
-        repo.data.rolePermissions
-      ),
-      csrfToken,
-    });
+      const hadFailureState = Boolean(user.failedLoginAttempts || user.lockedUntil);
+      user.failedLoginAttempts = 0;
+      delete user.lockedUntil;
+      const { csrfToken } = createSessionForUser(req, res, user.id, undefined, { deferSave: true });
+      addAuditLog(user.id, user.name, 'USER_LOGIN', 'User logged in via email/password', user.id);
+      const loginLog = repo.data.auditLogs[0];
+      await repo.persistSessionMutation({
+        ...(hadFailureState ? { updatedUser: user } : {}),
+        newAuditLogs: loginLog ? [loginLog] : [],
+      });
+
+      return res.json({
+        success: true,
+        user: sanitizeUserForCaller(
+          user,
+          { id: user.id, role: user.role, canViewPastoralFields: user.canViewPastoralFields },
+          repo.data.rolePermissions
+        ),
+        csrfToken,
+      });
+    } catch (err) {
+      console.error('[Login Unexpected Error]', err instanceof Error ? err.message : err);
+      if (!res.headersSent) {
+        return res.status(500).json({
+          success: false,
+          code: 'LOGIN_FAILED',
+          message: 'መግባት አልተቻለም። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ። (Unable to complete sign in right now. Please try again.)',
+        });
+      }
+    }
   });
 
   // Cryptographically verify Firebase ID token before authenticating Google users
@@ -598,12 +635,15 @@ export function createAuthRouter(emailProvider: EmailProvider): express.Router {
     });
   });
 
-  router.post('/logout', (req, res) => {
+  router.post('/logout', async (req, res) => {
     const ctx = getAuthContext(req);
     revokeSessionFromReq(req, res);
     if (ctx.user.id !== 'guest') {
       addAuditLog(ctx.user.id, ctx.user.name, 'USER_LOGOUT', 'User logged out of session', ctx.user.id);
-      repo.save();
+      const log = repo.data.auditLogs[0];
+      await repo.persistSessionMutation({ newAuditLogs: log ? [log] : [] });
+    } else {
+      await repo.persistSessionMutation();
     }
     res.json({ success: true, message: 'Logged out successfully', user: GUEST_USER });
   });
@@ -624,7 +664,7 @@ export function createAuthRouter(emailProvider: EmailProvider): express.Router {
     res.json({ success: true, sessions });
   });
 
-  router.delete('/sessions/:sessionPrefix', requireAuth, (req, res) => {
+  router.delete('/sessions/:sessionPrefix', requireAuth, async (req, res) => {
     const ctx = (req as any).authContext as AuthContext;
     const prefix = req.params.sessionPrefix;
     const matchKey = Object.keys(repo.data.sessions).find(
@@ -636,11 +676,12 @@ export function createAuthRouter(emailProvider: EmailProvider): express.Router {
       revokeSessionFromReq(req, res);
     }
     addAuditLog(ctx.user.id, ctx.user.name, 'SESSION_REVOKED', `Revoked active session (${prefix})`, ctx.user.id);
-    repo.save();
+    const log = repo.data.auditLogs[0];
+    await repo.persistSessionMutation({ newAuditLogs: log ? [log] : [] });
     res.json({ success: true, message: 'Session revoked' });
   });
 
-  router.post('/logout-all', requireAuth, (req, res) => {
+  router.post('/logout-all', requireAuth, async (req, res) => {
     const ctx = (req as any).authContext as AuthContext;
     let count = 0;
     for (const [k, s] of Object.entries(repo.data.sessions)) {
@@ -651,7 +692,8 @@ export function createAuthRouter(emailProvider: EmailProvider): express.Router {
     }
     revokeSessionFromReq(req, res);
     addAuditLog(ctx.user.id, ctx.user.name, 'LOGOUT_ALL_SESSIONS', `Signed out everywhere (${count} sessions revoked)`, ctx.user.id);
-    repo.save();
+    const log = repo.data.auditLogs[0];
+    await repo.persistSessionMutation({ newAuditLogs: log ? [log] : [] });
     res.json({ success: true, message: 'Signed out from all devices successfully', user: GUEST_USER });
   });
 

@@ -466,39 +466,52 @@ function buildCookieHeader(name, value, opts) {
   if (opts.secure) parts.push("Secure");
   return parts.join("; ");
 }
+function resolveCookieSameSite(req, secure) {
+  if (!secure) return "Lax";
+  const fetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
+  const fetchDest = String(req.headers["sec-fetch-dest"] || "").toLowerCase();
+  const referer = String(req.headers["referer"] || "").toLowerCase();
+  if (fetchSite === "cross-site" || fetchDest === "iframe" || referer.includes("aistudio.google.com")) {
+    return "None";
+  }
+  return "Lax";
+}
 function setAuthCookies(req, res, rawSessionToken, csrfToken, maxAgeSeconds = 604800) {
   const secure = isSecureRequest(req);
+  const sameSite = resolveCookieSameSite(req, secure);
   res.setHeader("Set-Cookie", [
     buildCookieHeader("stmichael_sid", rawSessionToken, {
       httpOnly: true,
       maxAgeSeconds,
       secure,
-      sameSite: "Lax"
+      sameSite
     }),
     buildCookieHeader("stmichael_csrf", csrfToken, {
       httpOnly: false,
       maxAgeSeconds,
       secure,
-      sameSite: "Lax"
+      sameSite
     })
   ]);
 }
 function clearAuthCookies(req, res) {
   const secure = isSecureRequest(req);
+  const sameSite = resolveCookieSameSite(req, secure);
   res.setHeader("Set-Cookie", [
-    buildCookieHeader("stmichael_sid", "", { httpOnly: true, maxAgeSeconds: 0, secure, sameSite: "Lax" }),
-    buildCookieHeader("stmichael_csrf", "", { httpOnly: false, maxAgeSeconds: 0, secure, sameSite: "Lax" })
+    buildCookieHeader("stmichael_sid", "", { httpOnly: true, maxAgeSeconds: 0, secure, sameSite }),
+    buildCookieHeader("stmichael_csrf", "", { httpOnly: false, maxAgeSeconds: 0, secure, sameSite })
   ]);
 }
 function setCsrfOnlyCookie(req, res, csrfToken) {
   const secure = isSecureRequest(req);
+  const sameSite = resolveCookieSameSite(req, secure);
   res.setHeader(
     "Set-Cookie",
     buildCookieHeader("stmichael_csrf", csrfToken, {
       httpOnly: false,
       maxAgeSeconds: 604800,
       secure,
-      sameSite: "Lax"
+      sameSite
     })
   );
 }
@@ -2298,10 +2311,17 @@ var LmsRepository = class {
         reason: classified.safeDiagnostic,
         projectMismatch: this.projectMismatch
       };
-      console.error(
+      const logFn = classified.category === "AUTH_NOT_CONFIGURED" || classified.category === "AUTH_PROVIDER_DISABLED" ? console.warn : console.error;
+      logFn(
         `[LMS Repository] Firebase Auth Admin check failed (project=${this.config.projectId}, category=${classified.category}, code=${classified.rawCode || "none"}, httpStatus=${classified.upstreamHttpStatus ?? "n/a"}): ${classified.safeDiagnostic}`
       );
     }
+  }
+  async refreshAuthAdminHealth() {
+    if (this.isFirestoreActive() && this.adminApp && this.authAdmin.status !== "ok") {
+      await this.probeFirebaseAuthAdmin();
+    }
+    return this.authAdmin;
   }
   async init() {
     const prod = isProductionEnv();
@@ -2735,6 +2755,51 @@ var LmsRepository = class {
     this.lastSyncedAt = (/* @__PURE__ */ new Date()).toISOString();
     this.lastError = null;
   }
+  async persistSessionMutation(opts = {}) {
+    this.lastSyncedAt = (/* @__PURE__ */ new Date()).toISOString();
+    if (!this.isFirestoreActive() || !this.firestore) {
+      this.saveLocalFallbackStore();
+      return;
+    }
+    const db = this.firestore;
+    const nowMs = Date.now();
+    const activeSessions = {};
+    for (const [sid, sess] of Object.entries(this.data.sessions || {})) {
+      if (new Date(sess.expiresAt).getTime() > nowMs) {
+        activeSessions[sid] = sess;
+      } else {
+        delete this.data.sessions[sid];
+      }
+    }
+    const nextSyncVersion = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const batch = db.batch();
+    batch.set(db.collection("config").doc("singleton"), { sessions: activeSessions }, { merge: true });
+    if (opts.updatedUser) {
+      batch.set(db.collection("users").doc(opts.updatedUser.id), opts.updatedUser);
+    }
+    for (const log of opts.newAuditLogs || []) {
+      batch.set(db.collection("auditLogs").doc(log.id), log);
+    }
+    batch.set(db.collection("systemMeta").doc("syncVersion"), {
+      version: nextSyncVersion,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    await batch.commit();
+    if (opts.updatedUser) {
+      if (!this.syncedDocIds["users"]) this.syncedDocIds["users"] = /* @__PURE__ */ new Set();
+      this.syncedDocIds["users"].add(opts.updatedUser.id);
+    }
+    if ((opts.newAuditLogs || []).length > 0) {
+      if (!this.syncedDocIds["auditLogs"]) this.syncedDocIds["auditLogs"] = /* @__PURE__ */ new Set();
+      for (const log of opts.newAuditLogs || []) {
+        this.syncedDocIds["auditLogs"].add(log.id);
+      }
+    }
+    this.localSyncVersion = nextSyncVersion;
+    this.lastVersionCheckAt = Date.now();
+    this.lastSyncedAt = (/* @__PURE__ */ new Date()).toISOString();
+    this.lastError = null;
+  }
   // Transactional enrollment with waitlist / duplicate check
   async enrollStudentTransactional(studentId, courseId) {
     const course = this.data.courses.find((c) => c.id === courseId);
@@ -3150,7 +3215,7 @@ function getAuthContext(req) {
 function getRequestUser(req) {
   return getAuthContext(req).user;
 }
-function createSessionForUser(req, res, userId, roleOverride) {
+function createSessionForUser(req, res, userId, roleOverride, options) {
   const rawSid = crypto2.randomBytes(32).toString("hex");
   const sidHash = sha256Hex(rawSid);
   const csrfToken = crypto2.randomBytes(24).toString("hex");
@@ -3166,7 +3231,9 @@ function createSessionForUser(req, res, userId, roleOverride) {
     lastActiveAt: (/* @__PURE__ */ new Date()).toISOString(),
     expiresAt
   };
-  repo.save();
+  if (!options?.deferSave) {
+    repo.save();
+  }
   setAuthCookies(req, res, rawSid, csrfToken, ttlSeconds);
   return { csrfToken, expiresAt };
 }
@@ -3684,37 +3751,51 @@ function createAuthRouter(emailProvider) {
       emailDeliveryConfigured: isEmailDeliveryConfigured(emailProvider)
     });
   });
-  router.post("/switch-role", validateBody(switchRoleSchema), (req, res) => {
-    if (!isDemoRoleSwitcherEnabled()) {
-      return res.status(403).json({
-        success: false,
-        code: "DEMO_ROLE_SWITCH_DISABLED",
-        message: "Quick role switching is disabled in production. Please sign in with email and password."
+  router.post("/switch-role", validateBody(switchRoleSchema), async (req, res) => {
+    try {
+      if (!isDemoRoleSwitcherEnabled()) {
+        return res.status(403).json({
+          success: false,
+          code: "DEMO_ROLE_SWITCH_DISABLED",
+          message: "Quick role switching is disabled in production. Please sign in with email and password."
+        });
+      }
+      const { role } = req.validatedBody;
+      revokeSessionFromReq(req, res);
+      if (role === "PUBLIC") {
+        await repo.persistSessionMutation();
+        return res.json({ success: true, user: GUEST_USER });
+      }
+      const match = repo.data.users.find((u) => u.role === role && u.status === "ACTIVE");
+      if (!match) {
+        return res.status(400).json({ success: false, message: "Role account not found" });
+      }
+      const { csrfToken } = createSessionForUser(req, res, match.id, void 0, { deferSave: true });
+      addAuditLog(match.id, match.name, "ROLE_SWITCH", `Switched active browser session to role: ${role}`, match.id);
+      const latestLog = repo.data.auditLogs[0];
+      await repo.persistSessionMutation({
+        newAuditLogs: latestLog ? [latestLog] : []
       });
+      const safe = sanitizeUserForCaller(
+        match,
+        {
+          id: match.id,
+          role: match.role,
+          canViewPastoralFields: match.canViewPastoralFields
+        },
+        repo.data.rolePermissions
+      );
+      return res.json({ success: true, user: safe, csrfToken });
+    } catch (err) {
+      console.error("[Switch Role Error]", err instanceof Error ? err.message : err);
+      if (!res.headersSent) {
+        return res.status(500).json({
+          success: false,
+          code: "SWITCH_ROLE_FAILED",
+          message: "Unable to switch role right now. Please try again."
+        });
+      }
     }
-    const { role } = req.validatedBody;
-    revokeSessionFromReq(req, res);
-    if (role === "PUBLIC") {
-      repo.save();
-      return res.json({ success: true, user: GUEST_USER });
-    }
-    const match = repo.data.users.find((u) => u.role === role && u.status === "ACTIVE");
-    if (!match) {
-      return res.status(400).json({ success: false, message: "Role account not found" });
-    }
-    const { csrfToken } = createSessionForUser(req, res, match.id);
-    addAuditLog(match.id, match.name, "ROLE_SWITCH", `Switched active browser session to role: ${role}`, match.id);
-    repo.save();
-    const safe = sanitizeUserForCaller(
-      match,
-      {
-        id: match.id,
-        role: match.role,
-        canViewPastoralFields: match.canViewPastoralFields
-      },
-      repo.data.rolePermissions
-    );
-    return res.json({ success: true, user: safe, csrfToken });
   });
   const registerLimit = rateLimiter.middleware("register", 10, 15 * 60 * 1e3);
   router.post("/register", registerLimit, validateBody(registerSchema), async (req, res) => {
@@ -3783,7 +3864,8 @@ function createAuthRouter(emailProvider) {
           const classified = classifyFirebaseAuthError(authLookupErr);
           if (classified.category !== "NOT_FOUND") {
             const dbHealth = repo.getHealth();
-            console.error(
+            const logFn = classified.category === "AUTH_NOT_CONFIGURED" || classified.category === "AUTH_PROVIDER_DISABLED" ? console.warn : console.error;
+            logFn(
               `[Register Firebase Auth Lookup Error] project=${dbHealth.firestoreProjectId} category=${classified.category} code=${classified.rawCode || "none"} upstreamStatus=${classified.upstreamHttpStatus ?? "n/a"} detail=${classified.safeDiagnostic}`
             );
             return res.status(classified.httpStatus).json({
@@ -3804,7 +3886,8 @@ function createAuthRouter(emailProvider) {
         } catch (authCreateErr) {
           const classified = classifyFirebaseAuthError(authCreateErr);
           const dbHealth = repo.getHealth();
-          console.error(
+          const logFn = classified.category === "AUTH_NOT_CONFIGURED" || classified.category === "AUTH_PROVIDER_DISABLED" ? console.warn : console.error;
+          logFn(
             `[Register Firebase Auth Create Error] project=${dbHealth.firestoreProjectId} category=${classified.category} code=${classified.rawCode || "none"} upstreamStatus=${classified.upstreamHttpStatus ?? "n/a"} detail=${classified.safeDiagnostic}`
           );
           if (classified.category === "DUPLICATE_EMAIL") {
@@ -3991,60 +4074,83 @@ This confirms that a student registration was submitted for ${newUser.name} with
     }
   });
   const loginLimit = rateLimiter.middleware("login", 15, 15 * 60 * 1e3);
-  router.post("/login", loginLimit, validateBody(loginSchema), (req, res) => {
-    const { email, password } = req.validatedBody;
-    const normalized = email.toLowerCase().trim();
-    const user = repo.data.users.find((u) => u.email.toLowerCase() === normalized);
-    if (user && user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) {
-      const waitMins = Math.ceil((new Date(user.lockedUntil).getTime() - Date.now()) / 6e4);
-      return res.status(423).json({
-        success: false,
-        code: "ACCOUNT_LOCKED",
-        message: `\u1270\u12F0\u130B\u130B\u121A \u12E8\u1270\u1233\u1233\u1270 \u1219\u12A8\u122B \u1235\u1208\u1270\u12F0\u1228\u1308 \u1218\u1208\u12EB\u12CD \u1208 ${waitMins} \u12F0\u1242\u1243 \u1270\u1246\u120D\u134F\u120D\u1362 (Account temporarily locked for ${waitMins} minutes after repeated failed logins.)`
-      });
-    }
-    if (!user || !verifyPassword(password, user.passwordHash)) {
-      if (user) {
-        user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
-        if (user.failedLoginAttempts >= 5) {
-          user.lockedUntil = new Date(Date.now() + 15 * 60 * 1e3).toISOString();
-          addAuditLog(user.id, user.name, "ACCOUNT_LOCKED", "Locked 15m after 5 consecutive failed logins", user.id);
-        } else {
-          addAuditLog(user.id, user.name, "LOGIN_FAILED", `Failed password attempt #${user.failedLoginAttempts}`, user.id);
-        }
-        repo.save();
+  router.post("/login", loginLimit, validateBody(loginSchema), async (req, res) => {
+    try {
+      const { email, password } = req.validatedBody;
+      const normalized = email.toLowerCase().trim();
+      const user = await repo.findUserByEmail(normalized);
+      if (user && user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) {
+        const waitMins = Math.ceil((new Date(user.lockedUntil).getTime() - Date.now()) / 6e4);
+        return res.status(423).json({
+          success: false,
+          code: "ACCOUNT_LOCKED",
+          message: `\u1270\u12F0\u130B\u130B\u121A \u12E8\u1270\u1233\u1233\u1270 \u1219\u12A8\u122B \u1235\u1208\u1270\u12F0\u1228\u1308 \u1218\u1208\u12EB\u12CD \u1208 ${waitMins} \u12F0\u1242\u1243 \u1270\u1246\u120D\u134F\u120D\u1362 (Account temporarily locked for ${waitMins} minutes after repeated failed logins.)`
+        });
       }
-      return res.status(401).json({
-        success: false,
-        message: "\u12E8\u1308\u1263\u12CD \u12A2\u121C\u12ED\u120D \u12C8\u12ED\u121D \u12E8\u12ED\u1208\u134D \u1243\u120D \u1275\u12AD\u12AD\u120D \u12A0\u12ED\u12F0\u1208\u121D (Invalid email or password)"
+      if (!user || !verifyPassword(password, user.passwordHash)) {
+        if (user) {
+          user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
+          if (user.failedLoginAttempts >= 5) {
+            user.lockedUntil = new Date(Date.now() + 15 * 60 * 1e3).toISOString();
+            addAuditLog(user.id, user.name, "ACCOUNT_LOCKED", "Locked 15m after 5 consecutive failed logins", user.id);
+          } else {
+            addAuditLog(user.id, user.name, "LOGIN_FAILED", `Failed password attempt #${user.failedLoginAttempts}`, user.id);
+          }
+          const failLog = repo.data.auditLogs[0];
+          await repo.persistSessionMutation({
+            updatedUser: user,
+            newAuditLogs: failLog ? [failLog] : []
+          });
+        }
+        return res.status(401).json({
+          success: false,
+          code: "INVALID_CREDENTIALS",
+          message: "\u12E8\u1308\u1263\u12CD \u12A2\u121C\u12ED\u120D \u12C8\u12ED\u121D \u12E8\u12ED\u1208\u134D \u1243\u120D \u1275\u12AD\u12AD\u120D \u12A0\u12ED\u12F0\u1208\u121D (Invalid email or password)"
+        });
+      }
+      if (user.status === "PENDING_APPROVAL") {
+        return res.status(403).json({
+          success: false,
+          code: "PENDING_APPROVAL",
+          message: "\u12E8\u1270\u1320\u1243\u121A \u1218\u1208\u12EB\u12CE \u12A5\u1235\u12AB\u1201\u1295 \u12A0\u120D\u1338\u12F0\u1240\u121D\u1362 \u12A5\u1263\u12AD\u12CE \u12E8\u12A0\u1235\u1270\u12F3\u12F3\u122A\u12CD\u1295 \u12CD\u1233\u1294 \u1260\u1275\u12D5\u130D\u1225\u1275 \u12ED\u1320\u1265\u1241\u1362 (Registration pending administrator approval)"
+        });
+      }
+      if (user.status === "REJECTED") {
+        return res.status(403).json({
+          success: false,
+          code: "REGISTRATION_REJECTED",
+          message: `\u121D\u12DD\u1308\u1263\u12CE \u12CD\u12F5\u1245 \u1270\u12F0\u122D\u1313\u120D: ${user.rejectionReason || "\u12EB\u120D\u1270\u121F\u120B \u1218\u1228\u1303"}`
+        });
+      }
+      const hadFailureState = Boolean(user.failedLoginAttempts || user.lockedUntil);
+      user.failedLoginAttempts = 0;
+      delete user.lockedUntil;
+      const { csrfToken } = createSessionForUser(req, res, user.id, void 0, { deferSave: true });
+      addAuditLog(user.id, user.name, "USER_LOGIN", "User logged in via email/password", user.id);
+      const loginLog = repo.data.auditLogs[0];
+      await repo.persistSessionMutation({
+        ...hadFailureState ? { updatedUser: user } : {},
+        newAuditLogs: loginLog ? [loginLog] : []
       });
-    }
-    if (user.status === "PENDING_APPROVAL") {
-      return res.status(403).json({
-        success: false,
-        message: "\u12E8\u1270\u1320\u1243\u121A \u1218\u1208\u12EB\u12CE \u12A5\u1235\u12AB\u1201\u1295 \u12A0\u120D\u1338\u12F0\u1240\u121D\u1362 \u12A5\u1263\u12AD\u12CE \u12E8\u12A0\u1235\u1270\u12F3\u12F3\u122A\u12CD\u1295 \u12CD\u1233\u1294 \u1260\u1275\u12D5\u130D\u1225\u1275 \u12ED\u1320\u1265\u1241\u1362 (Registration pending administrator approval)"
+      return res.json({
+        success: true,
+        user: sanitizeUserForCaller(
+          user,
+          { id: user.id, role: user.role, canViewPastoralFields: user.canViewPastoralFields },
+          repo.data.rolePermissions
+        ),
+        csrfToken
       });
+    } catch (err) {
+      console.error("[Login Unexpected Error]", err instanceof Error ? err.message : err);
+      if (!res.headersSent) {
+        return res.status(500).json({
+          success: false,
+          code: "LOGIN_FAILED",
+          message: "\u1218\u130D\u1263\u1275 \u12A0\u120D\u1270\u127B\u1208\u121D\u1362 \u12A5\u1263\u12AD\u12CE \u1275\u1295\u123D \u1246\u12ED\u1270\u12CD \u12A5\u1295\u12F0\u1308\u1293 \u12ED\u121E\u12AD\u1229\u1362 (Unable to complete sign in right now. Please try again.)"
+        });
+      }
     }
-    if (user.status === "REJECTED") {
-      return res.status(403).json({
-        success: false,
-        message: `\u121D\u12DD\u1308\u1263\u12CE \u12CD\u12F5\u1245 \u1270\u12F0\u122D\u1313\u120D: ${user.rejectionReason || "\u12EB\u120D\u1270\u121F\u120B \u1218\u1228\u1303"}`
-      });
-    }
-    user.failedLoginAttempts = 0;
-    delete user.lockedUntil;
-    const { csrfToken } = createSessionForUser(req, res, user.id);
-    addAuditLog(user.id, user.name, "USER_LOGIN", "User logged in via email/password", user.id);
-    repo.save();
-    res.json({
-      success: true,
-      user: sanitizeUserForCaller(
-        user,
-        { id: user.id, role: user.role, canViewPastoralFields: user.canViewPastoralFields },
-        repo.data.rolePermissions
-      ),
-      csrfToken
-    });
   });
   router.post("/google", loginLimit, validateBody(googleLoginSchema), async (req, res) => {
     const { idToken, name } = req.validatedBody;
@@ -4154,12 +4260,15 @@ This confirms that a student registration was submitted for ${newUser.name} with
       message: "\u12E8Google \u121D\u12DD\u1308\u1263\u12CE \u1270\u120D\u12B3\u120D! \u1260\u12A0\u1235\u1270\u12F3\u12F3\u122A \u1232\u1338\u12F5\u1245 \u1218\u130D\u1263\u1275 \u12ED\u127D\u120B\u1209\u1362 (Google registration submitted for admin approval.)"
     });
   });
-  router.post("/logout", (req, res) => {
+  router.post("/logout", async (req, res) => {
     const ctx = getAuthContext(req);
     revokeSessionFromReq(req, res);
     if (ctx.user.id !== "guest") {
       addAuditLog(ctx.user.id, ctx.user.name, "USER_LOGOUT", "User logged out of session", ctx.user.id);
-      repo.save();
+      const log = repo.data.auditLogs[0];
+      await repo.persistSessionMutation({ newAuditLogs: log ? [log] : [] });
+    } else {
+      await repo.persistSessionMutation();
     }
     res.json({ success: true, message: "Logged out successfully", user: GUEST_USER });
   });
@@ -4175,7 +4284,7 @@ This confirms that a student registration was submitted for ${newUser.name} with
     }));
     res.json({ success: true, sessions });
   });
-  router.delete("/sessions/:sessionPrefix", requireAuth, (req, res) => {
+  router.delete("/sessions/:sessionPrefix", requireAuth, async (req, res) => {
     const ctx = req.authContext;
     const prefix = req.params.sessionPrefix;
     const matchKey = Object.keys(repo.data.sessions).find(
@@ -4187,10 +4296,11 @@ This confirms that a student registration was submitted for ${newUser.name} with
       revokeSessionFromReq(req, res);
     }
     addAuditLog(ctx.user.id, ctx.user.name, "SESSION_REVOKED", `Revoked active session (${prefix})`, ctx.user.id);
-    repo.save();
+    const log = repo.data.auditLogs[0];
+    await repo.persistSessionMutation({ newAuditLogs: log ? [log] : [] });
     res.json({ success: true, message: "Session revoked" });
   });
-  router.post("/logout-all", requireAuth, (req, res) => {
+  router.post("/logout-all", requireAuth, async (req, res) => {
     const ctx = req.authContext;
     let count = 0;
     for (const [k, s] of Object.entries(repo.data.sessions)) {
@@ -4201,7 +4311,8 @@ This confirms that a student registration was submitted for ${newUser.name} with
     }
     revokeSessionFromReq(req, res);
     addAuditLog(ctx.user.id, ctx.user.name, "LOGOUT_ALL_SESSIONS", `Signed out everywhere (${count} sessions revoked)`, ctx.user.id);
-    repo.save();
+    const log = repo.data.auditLogs[0];
+    await repo.persistSessionMutation({ newAuditLogs: log ? [log] : [] });
     res.json({ success: true, message: "Signed out from all devices successfully", user: GUEST_USER });
   });
   const forgotLimit = rateLimiter.middleware("forgot-password", 5, 15 * 60 * 1e3);
@@ -7301,7 +7412,8 @@ function createAdminAndPublicRouter(emailProvider) {
       maintenanceMode: repo.data.schoolSettings.maintenanceMode
     });
   });
-  router.get("/admin/diagnostics", requireAdmin, (_req, res) => {
+  router.get("/admin/diagnostics", requireAdmin, async (_req, res) => {
+    await repo.refreshAuthAdminHealth();
     const dbHealth = repo.getHealth();
     const envReport = validateStartupEnv();
     res.json({
@@ -8238,7 +8350,9 @@ function createApp(options = {}) {
     const originHeader = req.headers.origin;
     if (typeof originHeader === "string" && originHeader.length > 0) {
       const host = req.get("host");
-      if (isOriginAllowed(originHeader, host, allowedOrigins)) {
+      const forwardedHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim();
+      const allowed = isOriginAllowed(originHeader, host, allowedOrigins) || (forwardedHost ? isOriginAllowed(originHeader, forwardedHost, allowedOrigins) : false);
+      if (allowed) {
         res.setHeader("Access-Control-Allow-Origin", originHeader);
         res.setHeader("Vary", "Origin");
         res.setHeader("Access-Control-Allow-Credentials", "true");

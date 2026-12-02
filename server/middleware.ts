@@ -70,7 +70,8 @@ export function createSessionForUser(
   req: express.Request,
   res: express.Response,
   userId: string,
-  roleOverride?: UserRole
+  roleOverride?: UserRole,
+  options?: { deferSave?: boolean }
 ): { csrfToken: string; expiresAt: string } {
   const rawSid = crypto.randomBytes(32).toString('hex');
   const sidHash = sha256Hex(rawSid);
@@ -88,7 +89,9 @@ export function createSessionForUser(
     lastActiveAt: new Date().toISOString(),
     expiresAt,
   };
-  repo.save();
+  if (!options?.deferSave) {
+    repo.save();
+  }
   setAuthCookies(req, res, rawSid, csrfToken, ttlSeconds);
   return { csrfToken, expiresAt };
 }

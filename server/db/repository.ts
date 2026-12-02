@@ -760,6 +760,61 @@ export class LmsRepository {
     this.lastError = null;
   }
 
+  async persistSessionMutation(opts: {
+    updatedUser?: UserRecord;
+    newAuditLogs?: AuditLog[];
+  } = {}): Promise<void> {
+    this.lastSyncedAt = new Date().toISOString();
+    if (!this.isFirestoreActive() || !this.firestore) {
+      this.saveLocalFallbackStore();
+      return;
+    }
+
+    const db = this.firestore;
+    const nowMs = Date.now();
+    const activeSessions: StoreData['sessions'] = {};
+    for (const [sid, sess] of Object.entries(this.data.sessions || {})) {
+      if (new Date(sess.expiresAt).getTime() > nowMs) {
+        activeSessions[sid] = sess;
+      } else {
+        delete this.data.sessions[sid];
+      }
+    }
+
+    const nextSyncVersion = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const batch = db.batch();
+    batch.set(db.collection('config').doc('singleton'), { sessions: activeSessions }, { merge: true });
+
+    if (opts.updatedUser) {
+      batch.set(db.collection('users').doc(opts.updatedUser.id), opts.updatedUser);
+    }
+    for (const log of opts.newAuditLogs || []) {
+      batch.set(db.collection('auditLogs').doc(log.id), log);
+    }
+    batch.set(db.collection('systemMeta').doc('syncVersion'), {
+      version: nextSyncVersion,
+      updatedAt: new Date().toISOString(),
+    });
+
+    await batch.commit();
+
+    if (opts.updatedUser) {
+      if (!this.syncedDocIds['users']) this.syncedDocIds['users'] = new Set<string>();
+      this.syncedDocIds['users'].add(opts.updatedUser.id);
+    }
+    if ((opts.newAuditLogs || []).length > 0) {
+      if (!this.syncedDocIds['auditLogs']) this.syncedDocIds['auditLogs'] = new Set<string>();
+      for (const log of opts.newAuditLogs || []) {
+        this.syncedDocIds['auditLogs'].add(log.id);
+      }
+    }
+
+    this.localSyncVersion = nextSyncVersion;
+    this.lastVersionCheckAt = Date.now();
+    this.lastSyncedAt = new Date().toISOString();
+    this.lastError = null;
+  }
+
   // Transactional enrollment with waitlist / duplicate check
   async enrollStudentTransactional(studentId: string, courseId: string): Promise<Enrollment> {
     const course = this.data.courses.find((c) => c.id === courseId);

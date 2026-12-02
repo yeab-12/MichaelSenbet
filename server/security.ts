@@ -80,6 +80,17 @@ export function buildCookieHeader(
   return parts.join('; ');
 }
 
+export function resolveCookieSameSite(req: express.Request, secure: boolean): 'Lax' | 'None' {
+  if (!secure) return 'Lax';
+  const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  const fetchDest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
+  const referer = String(req.headers['referer'] || '').toLowerCase();
+  if (fetchSite === 'cross-site' || fetchDest === 'iframe' || referer.includes('aistudio.google.com')) {
+    return 'None';
+  }
+  return 'Lax';
+}
+
 export function setAuthCookies(
   req: express.Request,
   res: express.Response,
@@ -88,39 +99,42 @@ export function setAuthCookies(
   maxAgeSeconds = 604800
 ): void {
   const secure = isSecureRequest(req);
+  const sameSite = resolveCookieSameSite(req, secure);
   res.setHeader('Set-Cookie', [
     buildCookieHeader('stmichael_sid', rawSessionToken, {
       httpOnly: true,
       maxAgeSeconds,
       secure,
-      sameSite: 'Lax',
+      sameSite,
     }),
     buildCookieHeader('stmichael_csrf', csrfToken, {
       httpOnly: false,
       maxAgeSeconds,
       secure,
-      sameSite: 'Lax',
+      sameSite,
     }),
   ]);
 }
 
 export function clearAuthCookies(req: express.Request, res: express.Response): void {
   const secure = isSecureRequest(req);
+  const sameSite = resolveCookieSameSite(req, secure);
   res.setHeader('Set-Cookie', [
-    buildCookieHeader('stmichael_sid', '', { httpOnly: true, maxAgeSeconds: 0, secure, sameSite: 'Lax' }),
-    buildCookieHeader('stmichael_csrf', '', { httpOnly: false, maxAgeSeconds: 0, secure, sameSite: 'Lax' }),
+    buildCookieHeader('stmichael_sid', '', { httpOnly: true, maxAgeSeconds: 0, secure, sameSite }),
+    buildCookieHeader('stmichael_csrf', '', { httpOnly: false, maxAgeSeconds: 0, secure, sameSite }),
   ]);
 }
 
 export function setCsrfOnlyCookie(req: express.Request, res: express.Response, csrfToken: string): void {
   const secure = isSecureRequest(req);
+  const sameSite = resolveCookieSameSite(req, secure);
   res.setHeader(
     'Set-Cookie',
     buildCookieHeader('stmichael_csrf', csrfToken, {
       httpOnly: false,
       maxAgeSeconds: 604800,
       secure,
-      sameSite: 'Lax',
+      sameSite,
     })
   );
 }

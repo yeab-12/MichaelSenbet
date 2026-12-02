@@ -3,7 +3,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global Safety Net (Default Deny — all authoritative writes go through server Admin SDK)
+    // Global Safety Net (Default Deny — all authoritative mutations go through server Admin SDK)
     match /{document=**} {
       allow read, write: if false;
     }
@@ -21,7 +21,7 @@ service cloud.firestore {
       allow get: if isValidId(docId);
     }
 
-    // Public read-only catalog & public verification metadata (server writes only)
+    // Public read-only catalog & public verification metadata (server Admin SDK writes only)
     match /courses/{courseId} {
       allow get: if isValidId(courseId) && resource.data.isPublished == true;
       allow list: if resource.data.isPublished == true;
@@ -33,41 +33,65 @@ service cloud.firestore {
     }
 
     match /mezmurCategories/{categoryId} {
-      allow get, list: if true;
+      allow get: if isValidId(categoryId);
+      allow list: if true;
     }
 
     match /announcements/{announcementId} {
-      allow get, list: if true;
+      allow get: if isValidId(announcementId);
+      allow list: if true;
     }
 
     match /events/{eventId} {
-      allow get, list: if resource.data.isPublic == true;
+      allow get: if isValidId(eventId) && resource.data.isPublic == true;
+      allow list: if resource.data.isPublic == true;
+    }
+
+    match /dailyVerses/{verseId} {
+      allow get: if isValidId(verseId);
+      allow list: if true;
     }
 
     match /certificateTemplates/{templateId} {
-      allow get, list: if true;
+      allow get: if isValidId(templateId);
+      allow list: if true;
     }
 
     match /issuedCertificates/{certId} {
-      // Single-doc verification lookup allowed publicly; client writes/deletes strictly denied
+      // Single-doc verification lookup allowed publicly; client list/write/delete strictly denied
       allow get: if isValidId(certId);
     }
 
-    // Strictly server-written sensitive collections (Admin SDK bypasses rules; zero direct client access)
+    // Strictly server-written collections (Admin SDK bypasses rules; zero direct client access)
     match /users/{id} { allow read, write: if false; }
     match /sessions/{id} { allow read, write: if false; }
     match /passwordResets/{id} { allow read, write: if false; }
     match /auditLogs/{id} { allow read, write: if false; }
+    match /academicYears/{id} { allow read, write: if false; }
+    match /academicTerms/{id} { allow read, write: if false; }
+    match /modules/{id} { allow read, write: if false; }
+    match /lessons/{id} { allow read, write: if false; }
+    match /lessonNotes/{id} { allow read, write: if false; }
+    match /assessments/{id} { allow read, write: if false; }
     match /assessmentKeys/{id} { allow read, write: if false; }
     match /examAttempts/{id} { allow read, write: if false; }
     match /attendanceSessions/{id} { allow read, write: if false; }
     match /attendanceExcuses/{id} { allow read, write: if false; }
     match /enrollments/{id} { allow read, write: if false; }
+    match /playlists/{id} { allow read, write: if false; }
+    match /rehearsalSchedules/{id} { allow read, write: if false; }
+    match /mezmurSubmissions/{id} { allow read, write: if false; }
+    match /mezmurMemorizations/{id} { allow read, write: if false; }
+    match /files/{id} { allow read, write: if false; }
+    match /fileBlobs/{id} { allow read, write: if false; }
+    match /notifications/{id} { allow read, write: if false; }
+    match /achievementRules/{id} { allow read, write: if false; }
     match /aiUsageLogs/{id} { allow read, write: if false; }
     match /aiConversations/{id} { allow read, write: if false; }
     match /dataRequests/{id} { allow read, write: if false; }
     match /contactMessages/{id} { allow read, write: if false; }
     match /config/{id} { allow read, write: if false; }
+    match /systemMeta/{id} { allow read, write: if false; }
 
     // Authenticated read-only non-sensitive student achievements
     match /studentAchievements/{awardId} {

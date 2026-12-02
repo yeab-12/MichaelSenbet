@@ -35,7 +35,7 @@ Set these in your Cloud Run / secret manager before booting `NODE_ENV=production
 
 ## 4. File Storage Persistence (`.data/uploads`)
 - Uploaded student avatars, course PDFs, and Mezmur MP3s are written to `.data/uploads` with MIME + magic-byte validation (`application/pdf`, PNG/JPEG/WEBP/GIF, MP3/M4A, MP4) and served via expiring HMAC-signed URLs (`/api/v1/files/:id`).
-- In containerized deployments (e.g., Cloud Run), mount persistent shared storage (GCS FUSE / persistent volume) at `/app/.data/uploads` or sync media to Firebase Storage (`even-keep-zlvvl.firebasestorage.app`), because container local disk is ephemeral across revisions.
+- In containerized deployments (e.g., Cloud Run), mount persistent shared storage (GCS FUSE / persistent volume) at `/app/.data/uploads` or sync media to Firebase Storage (`alemgena-saint-michael.firebasestorage.app`), because container local disk is ephemeral across revisions.
 
 ---
 

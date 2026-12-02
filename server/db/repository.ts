@@ -40,9 +40,9 @@ export interface DbHealthInfo {
 
 function readFirebaseConfig(): FirebaseConfigFile {
   let base: FirebaseConfigFile = {
-    projectId: 'even-keep-zlvvl',
-    firestoreDatabaseId: 'ai-studio-alenagenastmicha-9ceefe7f-cc1f-451b-a6c8-6f25152a6a55',
-    storageBucket: 'even-keep-zlvvl.firebasestorage.app',
+    projectId: 'alemgena-saint-michael',
+    firestoreDatabaseId: '(default)',
+    storageBucket: 'alemgena-saint-michael.firebasestorage.app',
   };
   try {
     const raw = fs.readFileSync(FIREBASE_CONFIG_PATH, 'utf-8');
@@ -76,12 +76,13 @@ function createAdminFirestore(): {
       adminApp = existing;
     } else {
       const saJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+      const envProjectId = process.env.FIREBASE_PROJECT_ID?.trim();
       if (saJson) {
         const parsed = JSON.parse(saJson);
         adminApp = initializeApp(
           {
             credential: cert(parsed),
-            projectId: parsed.project_id || config.projectId,
+            projectId: envProjectId || parsed.project_id || config.projectId,
           },
           'stmichael-server'
         );
@@ -89,13 +90,16 @@ function createAdminFirestore(): {
         adminApp = initializeApp(
           {
             credential: applicationDefault(),
-            projectId: config.projectId,
+            projectId: envProjectId || config.projectId,
           },
           'stmichael-server'
         );
       }
     }
-    const db = getFirestore(adminApp, config.firestoreDatabaseId);
+    const db =
+      config.firestoreDatabaseId && config.firestoreDatabaseId !== '(default)'
+        ? getFirestore(adminApp, config.firestoreDatabaseId)
+        : getFirestore(adminApp);
     db.settings({ ignoreUndefinedProperties: true });
     return { app: adminApp, db, config };
   } catch (err) {

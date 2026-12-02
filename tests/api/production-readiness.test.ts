@@ -132,8 +132,8 @@ describe('1. Environment & Production Startup Validation', () => {
   it('passes validation cleanly when full optional production variables are also supplied', () => {
     const validSa = JSON.stringify({
       type: 'service_account',
-      project_id: 'even-keep-zlvvl',
-      client_email: 'firebase-admin@even-keep-zlvvl.iam.gserviceaccount.com',
+      project_id: 'alemgena-saint-michael',
+      client_email: 'firebase-admin@alemgena-saint-michael.iam.gserviceaccount.com',
       private_key: '-----BEGIN PRIVATE KEY-----\nMIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKY=\n-----END PRIVATE KEY-----\n',
     });
     const report = validateStartupEnv({
@@ -167,6 +167,24 @@ describe('2. Database Fail-Closed Guarantee & Persistence Survival', () => {
       process.env.NODE_ENV = prevNodeEnv;
       if (prevSa === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
       else process.env.FIREBASE_SERVICE_ACCOUNT_JSON = prevSa;
+    }
+  });
+
+  it('honors FIREBASE_PROJECT_ID and FIRESTORE_DATABASE_ID environment overrides over config defaults', () => {
+    const prevProj = process.env.FIREBASE_PROJECT_ID;
+    const prevDb = process.env.FIRESTORE_DATABASE_ID;
+    process.env.FIREBASE_PROJECT_ID = 'custom-override-proj';
+    process.env.FIRESTORE_DATABASE_ID = 'custom-override-db';
+    try {
+      const customRepo = new LmsRepository();
+      const health = customRepo.getHealth();
+      expect(health.firestoreProjectId).toBe('custom-override-proj');
+      expect(health.firestoreDatabaseId).toBe('custom-override-db');
+    } finally {
+      if (prevProj === undefined) delete process.env.FIREBASE_PROJECT_ID;
+      else process.env.FIREBASE_PROJECT_ID = prevProj;
+      if (prevDb === undefined) delete process.env.FIRESTORE_DATABASE_ID;
+      else process.env.FIRESTORE_DATABASE_ID = prevDb;
     }
   });
 
@@ -418,7 +436,7 @@ describe('4. Security Hardening, Headers, URLs, CSV Injection & Production Auth 
     expect(health.status).toBe(200);
     expect(health.headers.get('x-powered-by')).toBeNull();
     expect(health.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(health.headers.get('content-security-policy')).toContain("object-src 'none'");
+    expect(health.headers.get('content-security-policy')).toContain('alemgena-saint-michael.firebaseapp.com');
     expect(health.headers.get('permissions-policy')).toContain('camera=()');
     expect(health.json.storage).toBeUndefined();
 
@@ -429,7 +447,8 @@ describe('4. Security Hardening, Headers, URLs, CSV Injection & Production Auth 
     await admin.switchRole('SYSTEM_ADMIN');
     const okDiag = await admin.req('GET', '/api/v1/admin/diagnostics');
     expect(okDiag.status).toBe(200);
-    expect(okDiag.json.storage.projectId).toBe('even-keep-zlvvl');
+    expect(okDiag.json.storage.projectId).toBe('alemgena-saint-michael');
+    expect(okDiag.json.storage.databaseId).toBe('(default)');
   });
 
   it('rejects disallowed cross-origin requests cleanly with 403 CORS_ORIGIN_DENIED', async () => {

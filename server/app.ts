@@ -153,7 +153,7 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
         "font-src 'self' data: https://fonts.gstatic.com",
         "img-src 'self' data: blob: https:",
         "media-src 'self' blob: https:",
-        "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://even-keep-zlvvl.firebaseapp.com https://accounts.google.com",
+        "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://alemgena-saint-michael.firebaseapp.com https://accounts.google.com",
         "connect-src 'self' https://apis.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://firestore.googleapis.com https://cdn.freesound.org https://fonts.googleapis.com https://fonts.gstatic.com",
         "frame-ancestors 'self' https://aistudio.google.com https://*.google.com",
         "object-src 'none'",

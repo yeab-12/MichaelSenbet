@@ -247,6 +247,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Monitor Firebase Auth readiness
   useEffect(() => {
+    if (!auth) {
+      setFirebaseReady(true);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, () => {
       setFirebaseReady(true);
     });
@@ -596,7 +600,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const logout = async () => {
     try {
       await apiFetch('/api/v1/auth/logout', { method: 'POST' });
-      if (auth.currentUser) {
+      if (auth?.currentUser) {
         await firebaseSignOut(auth).catch(() => {});
       }
     } finally {

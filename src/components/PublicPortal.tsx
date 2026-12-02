@@ -279,6 +279,17 @@ export const PublicPortal: React.FC = () => {
   };
 
   const handleGoogleLogin = async () => {
+    if (!auth) {
+      setLoginError(
+        pickLang(
+          lang,
+          'የGoogle መግቢያ ገና አልተዋቀረም (Firebase Web API Key አልተጨመረም)።',
+          'Google Sign-In is awaiting Firebase Web API Key configuration.',
+          'Seensiin Google API Key Firebase eeggachaa jira.'
+        )
+      );
+      return;
+    }
     setIsGoogleLoading(true);
     setLoginError(null);
     try {

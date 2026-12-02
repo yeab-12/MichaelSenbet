@@ -91,7 +91,10 @@ async function migrate() {
     projectId: parsedSa?.project_id || targetProjectId,
   });
 
-  const db = getFirestore(app, targetDatabaseId);
+  const db =
+    targetDatabaseId && targetDatabaseId !== '(default)'
+      ? getFirestore(app, targetDatabaseId)
+      : getFirestore(app);
   db.settings({ ignoreUndefinedProperties: true });
 
   let totalDocs = 0;
@@ -140,7 +143,9 @@ async function migrate() {
     totalDocsMigrated: totalDocs,
   });
 
-  console.log(`Successfully migrated ${totalDocs} documents to Firestore database ${fbConfig.firestoreDatabaseId}.`);
+  console.log(
+    `Successfully migrated ${totalDocs} documents to project "${targetProjectId}" Firestore database "${targetDatabaseId}".`
+  );
 }
 
 migrate().catch((err) => {

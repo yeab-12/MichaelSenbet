@@ -10,7 +10,7 @@ The repository deploys as a **single unified Vercel project**:
 - **Frontend SPA**: Built with Vite (`npm run build`) into `dist/` — includes Amharic (`am`), Afaan Oromoo (`om`), and English (`en`) UI, Service Worker/PWA offline support, and client Google Sign-In (`firebase-applet-config.json`).
 - **Backend API**: Express REST API (`/api/v1/*`, `/robots.txt`, `/sitemap.xml`) wrapped inside Vercel Serverless Function `api/index.ts` and routed via `vercel.json`.
 - **Same-Origin HTTPS Cookies**: Because both the React frontend and `/api/v1/*` run on your `https://<project>.vercel.app` origin, `HttpOnly`, `SameSite=Lax`, `Secure` session cookies (`stmichael_sid`) and CSRF tokens (`stmichael_csrf`) work natively across browsers without third-party cookie blocking.
-- **Persistent Production Database**: Cloud Firestore (project `even-keep-zlvvl`, database `ai-studio-alenagenastmicha-9ceefe7f-cc1f-451b-a6c8-6f25152a6a55`) accessed exclusively from server routes via Firebase Admin SDK.
+- **Persistent Production Database**: Cloud Firestore (project `alemgena-saint-michael`, database `(default)`) accessed exclusively from server routes via Firebase Admin SDK.
 
 ---
 
@@ -75,7 +75,7 @@ Configure these in **Vercel Project → Settings → Environment Variables** (se
 Because Vercel's serverless filesystem (`/var/task`) is read-only and `/tmp` is ephemeral across invocations, production fails closed unless Cloud Firestore Admin SDK can authenticate:
 | Variable | Required on Vercel | Description & Exact Value | Where to Obtain |
 | --- | --- | --- | --- |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` | **Yes** | Single-line JSON credentials for a Firebase Service Account with Firestore access to `even-keep-zlvvl` (`ai-studio-alenagenastmicha-9ceefe7f-cc1f-451b-a6c8-6f25152a6a55`). | [Firebase Console](https://console.firebase.google.com/) → Project `even-keep-zlvvl` → **Project Settings → Service Accounts → Generate New Private Key**, then minify with `jq -c . < key.json`. |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | **Yes** | Single-line JSON credentials for a Firebase Service Account with Firestore access to `alemgena-saint-michael` (`(default)`). | [Firebase Console](https://console.firebase.google.com/) → Project `alemgena-saint-michael` → **Project Settings → Service Accounts → Generate New Private Key**, then minify with `jq -c . < key.json`. |
 | `ALLOW_GCP_ADC_IN_PRODUCTION` | Keep `false` | Enables Google Cloud Application Default Credentials when deployed on GCP Cloud Run/Workload Identity instead of Vercel. | Set `false` (or omit) on Vercel. |
 
 ### C. Optional Feature & Override Variables (App Boots & Runs Cleanly Without Them)
@@ -85,9 +85,10 @@ Because Vercel's serverless filesystem (`/var/task`) is read-only and `/tmp` is 
 | `EMAIL_FROM` | No | Keep unset until you own and verify a custom domain in Resend. Forgot Password honestly displays that email delivery is unavailable. | Formatted sender using your verified Resend domain, e.g. `St. Michael Sunday School <noreply@yourdomain.org>`. |
 | `GEMINI_API_KEY` | No | AI Learning Assistant remains online using grounded offline Ethiopian Orthodox curriculum guidance (`fallback: true`). | [Google AI Studio](https://aistudio.google.com/apikey) (kept server-side only). |
 | `APP_URL` | No | Base URL for links derives automatically from `ALLOWED_ORIGINS` and Vercel headers (`VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL`). | Your `https://<project>.vercel.app` URL. |
-| `FIREBASE_PROJECT_ID` | No | Defaults to `"even-keep-zlvvl"` from `firebase-applet-config.json`. | Firebase Console → Project Settings. |
-| `FIRESTORE_DATABASE_ID` | No | Defaults to `"ai-studio-alenagenastmicha-9ceefe7f-cc1f-451b-a6c8-6f25152a6a55"` from `firebase-applet-config.json`. | Firebase Console → Firestore Database. |
-| `FIREBASE_STORAGE_BUCKET` | No | Optional Firebase Storage bucket override for uploaded files larger than 700 KB. | Firebase Console → Storage. |
+| `FIREBASE_PROJECT_ID` | No | Defaults to `"alemgena-saint-michael"` from `firebase-applet-config.json`. | Firebase Console → Project Settings. |
+| `FIRESTORE_DATABASE_ID` | No | Defaults to `"(default)"` from `firebase-applet-config.json`. | Firebase Console → Firestore Database. |
+| `FIREBASE_STORAGE_BUCKET` | No | Optional Firebase Storage bucket override (`alemgena-saint-michael.firebasestorage.app`) for uploaded files larger than 700 KB. | Firebase Console → Storage. |
+| `VITE_FIREBASE_API_KEY` | Recommended for Google Sign-In | Firebase Web App `apiKey` (public client identifier) if not populated in `firebase-applet-config.json`. Google Sign-In stays disabled until set. | Firebase Console → Project Settings → General → Your apps. |
 | `VITE_API_BASE_URL` | No | Keep **unset** (`""`) for same-origin Vercel deployments so cookies work reliably. | Leave blank. |
 
 ---
@@ -97,7 +98,7 @@ Because Vercel's serverless filesystem (`/var/task`) is read-only and `/tmp` is 
 Client-side Google Sign-In (`signInWithPopup`) rejects unknown production hostnames unless registered in Firebase Authentication:
 
 1. Deploy your project in Vercel first (or note your exact assigned domain, e.g., `alemgena-stmichael.vercel.app`).
-2. Open [Firebase Console](https://console.firebase.google.com/) → project **`even-keep-zlvvl`**.
+2. Open [Firebase Console](https://console.firebase.google.com/) → project **`alemgena-saint-michael`**.
 3. Go to **Build → Authentication → Settings → Authorized domains**.
 4. Click **Add domain** and enter your exact Vercel hostname **without** `https://` (e.g., `alemgena-stmichael.vercel.app`).
 5. Also ensure **Google** is enabled under **Authentication → Sign-in method**.
@@ -108,9 +109,9 @@ Client-side Google Sign-In (`signInWithPopup`) rejects unknown production hostna
 ## 6. Firestore Credentials, IAM Permissions & Data Migration
 
 ### Service Account & Least-Privilege IAM
-- If you generated a key via **Firebase Console → Project Settings → Service Accounts → Generate New Private Key**, that service account (`firebase-adminsdk-...@even-keep-zlvvl.iam.gserviceaccount.com`) has Firebase Admin SDK access to read/write Cloud Firestore and verify Firebase Auth ID tokens.
+- If you generated a key via **Firebase Console → Project Settings → Service Accounts → Generate New Private Key**, that service account (`firebase-adminsdk-...@alemgena-saint-michael.iam.gserviceaccount.com`) has Firebase Admin SDK access to read/write Cloud Firestore and verify Firebase Auth ID tokens.
 - If you create a dedicated custom Google Cloud Service Account instead, grant it at minimum:
-  - `roles/datastore.user` (Cloud Datastore User) — required to read and write all Firestore collections in `ai-studio-alenagenastmicha-9ceefe7f-cc1f-451b-a6c8-6f25152a6a55`.
+  - `roles/datastore.user` (Cloud Datastore User) — required to read and write all Firestore collections in `(default)`.
   - `roles/firebaseauth.viewer` *(optional)* — allows `verifyIdToken(idToken, true)` token revocation checks in addition to cryptographic signature verification (the server safely falls back to `verifyIdToken(idToken, false)` if `roles/firebaseauth.viewer` is absent).
 
 ### Migrating / Seeding Firestore Data
@@ -204,7 +205,7 @@ Wait until initial admin approval / login verification passes before opening reg
 | **`503 SERVER_CONFIG_OR_DB_ERROR`** or **`FUNCTION_INVOCATION_FAILED`** on `/api/v1/*` | Missing or invalid production env vars (`SESSION_SIGNING_SECRET`, `ALLOWED_ORIGINS`, `ENABLE_DEMO_ROLE_SWITCHER`, or unreachable Firestore because `FIREBASE_SERVICE_ACCOUNT_JSON` is missing/malformed). | Check **Vercel → Deployments → Functions → Logs** (`[Startup Validation]` or `[Repository] FATAL:`). Ensure `FIREBASE_SERVICE_ACCOUNT_JSON` is valid single-line JSON (`jq -c . < key.json`), `SESSION_SIGNING_SECRET` is `>= 32` chars, `ALLOWED_ORIGINS` uses `https://`, and `ENABLE_DEMO_ROLE_SWITCHER=false`. Redeploy. |
 | **`403 CORS_ORIGIN_DENIED`** in browser DevTools | The browser's `Origin` header (`https://...vercel.app`) is missing from `ALLOWED_ORIGINS` (common when using a custom alias or when `ALLOWED_ORIGINS` has a trailing `/` or `http://`). | Copy the exact browser origin (`https://<your-app>.vercel.app`, no trailing slash) into `ALLOWED_ORIGINS` in Vercel and redeploy. Preview deployment URLs matching `VERCEL_URL` / `VERCEL_BRANCH_URL` are also trusted automatically. |
 | **`403 CSRF_MISMATCH`** or session drops after login | `VITE_API_BASE_URL` was accidentally set to a different domain, or browser blocked cross-origin cookies, or `stmichael_csrf` cookie was not read on the first `POST`. | Leave `VITE_API_BASE_URL` **unset** in Vercel so frontend and `/api/v1/*` share the same HTTPS origin. Confirm `ALLOWED_ORIGINS` matches the address bar URL. |
-| **`7 PERMISSION_DENIED`** in Firestore logs | The Service Account lacks Firestore IAM permission on project `even-keep-zlvvl` or database `ai-studio-alenagenastmicha-9ceefe7f-cc1f-451b-a6c8-6f25152a6a55`. | Verify you generated the JSON key from project `even-keep-zlvvl`, or grant the service account **`Cloud Datastore User` (`roles/datastore.user`)** in Google Cloud IAM. |
+| **`7 PERMISSION_DENIED`** in Firestore logs | The Service Account lacks Firestore IAM permission on project `alemgena-saint-michael` or database `(default)`. | Verify you generated the JSON key from project `alemgena-saint-michael`, or grant the service account **`Cloud Datastore User` (`roles/datastore.user`)** in Google Cloud IAM. |
 | **Google Sign-In fails (`auth/unauthorized-domain` or `503 GOOGLE_AUTH_UNAVAILABLE`)** | Vercel domain isn't listed in Firebase Authorized Domains, or Admin SDK failed to initialize (`FIREBASE_SERVICE_ACCOUNT_JSON` missing). | Add `<your-app>.vercel.app` to Firebase Console → Authentication → Settings → Authorized domains, and verify `FIREBASE_SERVICE_ACCOUNT_JSON` is set in Vercel. |
 | **File upload fails above ~700 KB on Vercel** | Direct inline base64 uploads stored inside the Firestore `fileBlobs` document have a `~700 KB` limit when `FIREBASE_STORAGE_BUCKET` / persistent disk is unavailable. | Keep document/image uploads under `700 KB` for Firestore blob storage, or configure Firebase Storage (`FIREBASE_STORAGE_BUCKET`) + link external CDN/YouTube URLs for large video/audio files. |
 | **Stale `/api/` route served by browser cache / PWA** | Older Service Worker cached a navigation path before update. | `vite.config.ts` excludes `/^\/api\//`, `/^\/robots\.txt$/`, and `/^\/sitemap\.xml$/` from `navigateFallbackDenylist`. Hard-refresh (`Ctrl+Shift+R`) or unregister old service workers in DevTools → Application. |

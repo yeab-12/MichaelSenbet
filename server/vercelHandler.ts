@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { createApp } from '../server/app.ts';
-import { repo } from '../server/db/repository.ts';
-import { isProductionEnv, validateStartupEnv } from '../server/env.ts';
-import { enforceRetentionPolicies } from '../server/helpers.ts';
+import { createApp } from './app.ts';
+import { repo } from './db/repository.ts';
+import { isProductionEnv, validateStartupEnv } from './env.ts';
+import { enforceRetentionPolicies } from './helpers.ts';
 
 let appPromise: Promise<ReturnType<typeof createApp>> | null = null;
 
@@ -32,7 +32,8 @@ function normalizeVercelRewriteUrl(req: IncomingMessage) {
     const vpath = parsed.searchParams.get('__vpath');
     if (vpath) {
       parsed.searchParams.delete('__vpath');
-      const targetPath = parsed.pathname === '/api' || parsed.pathname === '/api/index' ? vpath : parsed.pathname;
+      const targetPath =
+        parsed.pathname === '/api' || parsed.pathname === '/api/index' ? vpath : parsed.pathname;
       const qs = parsed.searchParams.toString();
       req.url = qs ? `${targetPath}?${qs}` : targetPath;
     }
@@ -51,7 +52,28 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       });
     }
     const app = await appPromise;
-    return app(req as any, res as any);
+    return await new Promise<void>((resolve) => {
+      const done = () => resolve();
+      res.once('finish', done);
+      res.once('close', done);
+      app(req as any, res as any, (err?: unknown) => {
+        if (err) {
+          console.error('[Vercel Express Unhandled Error]', err instanceof Error ? err.message : err);
+          if (!res.headersSent) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(
+              JSON.stringify({
+                success: false,
+                code: 'INTERNAL_SERVER_ERROR',
+                message: 'Internal server error',
+              })
+            );
+          }
+        }
+        resolve();
+      });
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Server initialization error';
     console.error('[Vercel Handler Init Error]', msg);

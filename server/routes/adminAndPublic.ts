@@ -38,7 +38,8 @@ export function createAdminAndPublicRouter(emailProvider: EmailProvider): expres
   });
 
   // Full system diagnostics — restricted to SYSTEM_ADMIN only
-  router.get('/admin/diagnostics', requireAdmin, (_req, res) => {
+  router.get('/admin/diagnostics', requireAdmin, async (_req, res) => {
+    await repo.refreshAuthAdminHealth();
     const dbHealth = repo.getHealth();
     const envReport = validateStartupEnv();
     res.json({
@@ -54,6 +55,7 @@ export function createAdminAndPublicRouter(emailProvider: EmailProvider): expres
         lastError: dbHealth.lastError || null,
         reason: dbHealth.reason,
       },
+      firebaseAuth: dbHealth.authAdmin || { status: 'uninitialized' },
       emailProvider: emailProvider.name,
       emailConfigured: isEmailDeliveryConfigured(emailProvider),
       maintenanceMode: repo.data.schoolSettings.maintenanceMode,

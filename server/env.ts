@@ -125,6 +125,99 @@ export function resolvePublicBaseUrl(
   return host ? `${proto}://${host}` : 'http://localhost:3000';
 }
 
+export interface ParsedServiceAccount {
+  projectId: string;
+  clientEmail: string;
+  privateKey: string;
+  project_id: string;
+  client_email: string;
+  private_key: string;
+  [key: string]: unknown;
+}
+
+export function parseServiceAccountJson(raw: string | undefined): {
+  ok: boolean;
+  value?: ParsedServiceAccount;
+  error?: string;
+} {
+  let candidate = (raw || '').trim();
+  if (!candidate) {
+    return { ok: false, error: 'FIREBASE_SERVICE_ACCOUNT_JSON is empty.' };
+  }
+
+  // Strip accidental matching outer quotes copied from shell/.env/Vercel UI
+  if (
+    (candidate.startsWith("'") && candidate.endsWith("'")) ||
+    (candidate.startsWith('"') && candidate.endsWith('"'))
+  ) {
+    const inner = candidate.slice(1, -1).trim();
+    if (inner.startsWith('{') || inner.startsWith('eyJ')) {
+      candidate = inner;
+    }
+  }
+
+  // Support base64-encoded service account JSON if provided
+  if (!candidate.startsWith('{') && /^[A-Za-z0-9+/=]+$/.test(candidate)) {
+    try {
+      const decoded = Buffer.from(candidate, 'base64').toString('utf-8').trim();
+      if (decoded.startsWith('{')) {
+        candidate = decoded;
+      }
+    } catch {
+      // fall through to JSON.parse check
+    }
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(candidate) as Record<string, unknown>;
+  } catch {
+    // Handle literal unescaped newlines inside private_key if pasted multi-line
+    try {
+      const normalizedNewlines = candidate.replace(/\r\n/g, '\n').replace(/\n/g, '\\n');
+      parsed = JSON.parse(normalizedNewlines) as Record<string, unknown>;
+    } catch {
+      return { ok: false, error: 'FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON.' };
+    }
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { ok: false, error: 'FIREBASE_SERVICE_ACCOUNT_JSON did not parse to a JSON object.' };
+  }
+
+  if (typeof parsed.type === 'string' && parsed.type.trim() !== 'service_account') {
+    return {
+      ok: false,
+      error: 'FIREBASE_SERVICE_ACCOUNT_JSON must have type="service_account".',
+    };
+  }
+
+  const projectId = typeof parsed.project_id === 'string' ? parsed.project_id.trim() : '';
+  const clientEmail = typeof parsed.client_email === 'string' ? parsed.client_email.trim() : '';
+  const rawPrivateKey = typeof parsed.private_key === 'string' ? parsed.private_key : '';
+  const privateKey = rawPrivateKey.replace(/\\\\n|\\n/g, '\n').trim();
+
+  if (!projectId || !clientEmail || !privateKey || !privateKey.includes('PRIVATE KEY')) {
+    return {
+      ok: false,
+      error: 'FIREBASE_SERVICE_ACCOUNT_JSON is missing required project_id, client_email, or private_key fields.',
+    };
+  }
+
+  return {
+    ok: true,
+    value: {
+      ...parsed,
+      projectId,
+      clientEmail,
+      privateKey,
+      project_id: projectId,
+      client_email: clientEmail,
+      private_key: privateKey,
+    },
+  };
+}
+
 export function validateStartupEnv(env: Record<string, string | undefined> = process.env): EnvValidationReport {
   const isProduction = isProductionEnv(env);
   const errors: string[] = [];
@@ -176,23 +269,18 @@ export function validateStartupEnv(env: Record<string, string | undefined> = pro
 
   // OPTIONAL #1: FIREBASE_SERVICE_ACCOUNT_JSON & ALLOW_GCP_ADC_IN_PRODUCTION
   let firebaseServiceAccountConfigured = false;
+  const envProjectId = (env.FIREBASE_PROJECT_ID || '').trim();
   if (saJson) {
-    try {
-      const parsed = JSON.parse(saJson) as Record<string, unknown>;
-      if (
-        typeof parsed.project_id === 'string' &&
-        typeof parsed.client_email === 'string' &&
-        typeof parsed.private_key === 'string' &&
-        parsed.private_key.includes('PRIVATE KEY')
-      ) {
-        firebaseServiceAccountConfigured = true;
-      } else {
-        const msg = 'FIREBASE_SERVICE_ACCOUNT_JSON is missing required project_id, client_email, or private_key fields.';
-        if (isProduction) errors.push(msg);
-        else warnings.push(msg);
+    const parsedSa = parseServiceAccountJson(saJson);
+    if (parsedSa.ok && parsedSa.value) {
+      firebaseServiceAccountConfigured = true;
+      if (envProjectId && parsedSa.value.project_id !== envProjectId) {
+        const mismatchMsg = `FIREBASE_SERVICE_ACCOUNT_JSON project_id ("${parsedSa.value.project_id}") does not match FIREBASE_PROJECT_ID ("${envProjectId}").`;
+        if (isProduction) errors.push(mismatchMsg);
+        else warnings.push(mismatchMsg);
       }
-    } catch {
-      const msg = 'FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON.';
+    } else {
+      const msg = parsedSa.error || 'FIREBASE_SERVICE_ACCOUNT_JSON is invalid.';
       if (isProduction) errors.push(msg);
       else warnings.push(msg);
     }

@@ -31,6 +31,7 @@ export interface RolePermissionMatrix {
 
 export interface UserRecord {
   id: string;
+  firebaseUid?: string;
   studentCode?: string;
   name: string;
   baptismalName?: string;

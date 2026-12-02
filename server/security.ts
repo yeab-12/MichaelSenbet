@@ -178,6 +178,10 @@ export class SlidingWindowRateLimiter {
       next();
     };
   }
+
+  clear(): void {
+    this.buckets.clear();
+  }
 }
 
 export const rateLimiter = new SlidingWindowRateLimiter();

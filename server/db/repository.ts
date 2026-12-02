@@ -2,10 +2,14 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { initializeApp, cert, getApps, applicationDefault, App } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Firestore } from 'firebase-admin/firestore';
-import { isProductionEnv } from '../env.ts';
+import { isProductionEnv, parseServiceAccountJson } from '../env.ts';
+import { classifyFirebaseAuthError } from '../firebaseErrors.ts';
 import { createInitialSeedData } from '../seed.ts';
 import {
+  AuditLog,
+  NotificationItem,
   StoreData,
   Enrollment,
   ExamAttempt,
@@ -18,7 +22,11 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.resolve(__dirname, '../..');
+const ROOT_DIR = [
+  process.cwd(),
+  path.resolve(__dirname, '../..'),
+  path.resolve(__dirname, '..'),
+].find((dir) => fs.existsSync(path.join(dir, 'firebase-applet-config.json'))) || path.resolve(__dirname, '../..');
 const FIREBASE_CONFIG_PATH = path.resolve(ROOT_DIR, 'firebase-applet-config.json');
 
 interface FirebaseConfigFile {
@@ -29,6 +37,14 @@ interface FirebaseConfigFile {
 
 export type StorageBackendMode = 'firestore' | 'runtime-fallback-dev';
 
+export interface AuthAdminHealthInfo {
+  status: 'ok' | 'error' | 'uninitialized';
+  code?: string;
+  httpStatus?: number;
+  reason?: string;
+  projectMismatch?: boolean;
+}
+
 export interface DbHealthInfo {
   mode: StorageBackendMode;
   firestoreProjectId: string;
@@ -36,6 +52,7 @@ export interface DbHealthInfo {
   reason?: string;
   lastSyncedAt?: string;
   lastError?: string | null;
+  authAdmin?: AuthAdminHealthInfo;
 }
 
 function readFirebaseConfig(): FirebaseConfigFile {
@@ -67,41 +84,60 @@ function createAdminFirestore(): {
   db: Firestore | null;
   config: FirebaseConfigFile;
   initError?: string;
+  projectMismatch?: boolean;
 } {
   const config = readFirebaseConfig();
   try {
+    const saJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+    const envProjectId = process.env.FIREBASE_PROJECT_ID?.trim();
+    const effectiveStorageBucket = config.storageBucket || `${envProjectId || config.projectId}.firebasestorage.app`;
+
     let adminApp: App;
+    let projectMismatch = false;
     const existing = getApps().find((a) => a.name === 'stmichael-server');
     if (existing) {
       adminApp = existing;
-    } else {
-      const saJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
-      const envProjectId = process.env.FIREBASE_PROJECT_ID?.trim();
-      if (saJson) {
-        const parsed = JSON.parse(saJson);
-        adminApp = initializeApp(
-          {
-            credential: cert(parsed),
-            projectId: envProjectId || parsed.project_id || config.projectId,
-          },
-          'stmichael-server'
-        );
-      } else {
-        adminApp = initializeApp(
-          {
-            credential: applicationDefault(),
-            projectId: envProjectId || config.projectId,
-          },
-          'stmichael-server'
+    } else if (saJson) {
+      const parsedSa = parseServiceAccountJson(saJson);
+      if (!parsedSa.ok || !parsedSa.value) {
+        return {
+          app: null,
+          db: null,
+          config,
+          initError: parsedSa.error || 'Invalid FIREBASE_SERVICE_ACCOUNT_JSON',
+        };
+      }
+      const targetProjectId = envProjectId || config.projectId || parsedSa.value.project_id;
+      if (parsedSa.value.project_id !== targetProjectId) {
+        projectMismatch = true;
+        console.error(
+          `[LMS Repository] Project mismatch: FIREBASE_SERVICE_ACCOUNT_JSON belongs to "${parsedSa.value.project_id}", but target projectId is "${targetProjectId}".`
         );
       }
+      adminApp = initializeApp(
+        {
+          credential: cert(parsedSa.value),
+          projectId: targetProjectId,
+          storageBucket: effectiveStorageBucket,
+        },
+        'stmichael-server'
+      );
+    } else {
+      adminApp = initializeApp(
+        {
+          credential: applicationDefault(),
+          projectId: envProjectId || config.projectId,
+          storageBucket: effectiveStorageBucket,
+        },
+        'stmichael-server'
+      );
     }
     const db =
       config.firestoreDatabaseId && config.firestoreDatabaseId !== '(default)'
         ? getFirestore(adminApp, config.firestoreDatabaseId)
         : getFirestore(adminApp);
     db.settings({ ignoreUndefinedProperties: true });
-    return { app: adminApp, db, config };
+    return { app: adminApp, db, config, projectMismatch };
   } catch (err) {
     return {
       app: null,
@@ -117,6 +153,8 @@ export class LmsRepository {
   private adminApp: App | null = null;
   private firestore: Firestore | null = null;
   private config: FirebaseConfigFile;
+  private projectMismatch = false;
+  private authAdmin: AuthAdminHealthInfo = { status: 'uninitialized' };
   private mode: StorageBackendMode = 'runtime-fallback-dev';
   private reason = 'Firestore probe pending';
   private lastSyncedAt: string | undefined;
@@ -131,10 +169,12 @@ export class LmsRepository {
 
   constructor() {
     this.data = createInitialSeedData();
-    const { app, db, config, initError } = createAdminFirestore();
+    const { app, db, config, initError, projectMismatch } = createAdminFirestore();
     this.adminApp = app;
     this.firestore = db;
     this.config = config;
+    this.projectMismatch = Boolean(projectMismatch);
+    this.authAdmin = app ? { status: 'uninitialized', projectMismatch: this.projectMismatch } : { status: 'uninitialized' };
     if (initError) {
       this.reason = initError;
     }
@@ -184,8 +224,55 @@ export class LmsRepository {
     }
   }
 
+  private async probeFirebaseAuthAdmin(): Promise<void> {
+    if (!this.adminApp) {
+      this.authAdmin = { status: 'uninitialized', projectMismatch: this.projectMismatch };
+      return;
+    }
+    try {
+      await getAuth(this.adminApp).getUser('__stmichael_auth_probe__');
+      this.authAdmin = { status: 'ok', projectMismatch: this.projectMismatch };
+    } catch (err) {
+      const classified = classifyFirebaseAuthError(err);
+      if (classified.category === 'NOT_FOUND') {
+        this.authAdmin = { status: 'ok', projectMismatch: this.projectMismatch };
+        return;
+      }
+      this.authAdmin = {
+        status: 'error',
+        code: classified.rawCode || classified.apiCode,
+        httpStatus: classified.upstreamHttpStatus,
+        reason: classified.safeDiagnostic,
+        projectMismatch: this.projectMismatch,
+      };
+      const logFn =
+        classified.category === 'AUTH_NOT_CONFIGURED' || classified.category === 'AUTH_PROVIDER_DISABLED'
+          ? console.warn
+          : console.error;
+      logFn(
+        `[LMS Repository] Firebase Auth Admin check failed (project=${this.config.projectId}, category=${classified.category}, code=${classified.rawCode || 'none'}, httpStatus=${classified.upstreamHttpStatus ?? 'n/a'}): ${classified.safeDiagnostic}`
+      );
+    }
+  }
+
+  async refreshAuthAdminHealth(): Promise<AuthAdminHealthInfo> {
+    if (this.isFirestoreActive() && this.adminApp && this.authAdmin.status !== 'ok') {
+      await this.probeFirebaseAuthAdmin();
+    }
+    return this.authAdmin;
+  }
+
   async init(): Promise<DbHealthInfo> {
     const prod = isProductionEnv();
+
+    if (!this.firestore && !this.adminApp) {
+      const retry = createAdminFirestore();
+      this.adminApp = retry.app;
+      this.firestore = retry.db;
+      this.config = retry.config;
+      this.projectMismatch = Boolean(retry.projectMismatch);
+      if (retry.initError) this.reason = retry.initError;
+    }
 
     if (!this.firestore) {
       if (prod) {
@@ -226,6 +313,7 @@ export class LmsRepository {
         this.lastVersionCheckAt = Date.now();
       }
       this.lastSyncedAt = new Date().toISOString();
+      await this.probeFirebaseAuthAdmin();
       this.initialized = true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -299,6 +387,7 @@ export class LmsRepository {
       reason: this.reason,
       lastSyncedAt: this.lastSyncedAt,
       lastError: this.lastError,
+      authAdmin: this.authAdmin,
     };
   }
 
@@ -602,6 +691,73 @@ export class LmsRepository {
       return;
     }
     await this.writeQueue;
+  }
+
+  async findUserByEmail(email: string): Promise<UserRecord | undefined> {
+    const normalized = email.toLowerCase().trim();
+    const localMatch = this.data.users.find((u) => u.email.toLowerCase() === normalized);
+    if (localMatch) return localMatch;
+
+    if (this.isFirestoreActive() && this.firestore) {
+      const snap = await this.firestore
+        .collection('users')
+        .where('email', '==', normalized)
+        .limit(1)
+        .get();
+      if (!snap.empty) {
+        const remoteUser = snap.docs[0].data() as UserRecord;
+        if (!this.data.users.some((u) => u.id === remoteUser.id)) {
+          this.data.users.push(remoteUser);
+          this.syncedDocIds['users']?.add(remoteUser.id);
+        }
+        return remoteUser;
+      }
+    }
+    return undefined;
+  }
+
+  async persistNewUserRegistration(
+    user: UserRecord,
+    newAuditLogs: AuditLog[],
+    newNotifications: NotificationItem[]
+  ): Promise<void> {
+    if (!this.isFirestoreActive() || !this.firestore) {
+      this.save();
+      return;
+    }
+
+    const db = this.firestore;
+    const batch = db.batch();
+    batch.set(db.collection('users').doc(user.id), user);
+
+    for (const log of newAuditLogs) {
+      batch.set(db.collection('auditLogs').doc(log.id), log);
+    }
+    for (const notif of newNotifications) {
+      batch.set(db.collection('notifications').doc(notif.id), notif);
+    }
+
+    const nextSyncVersion = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    batch.set(db.collection('systemMeta').doc('syncVersion'), {
+      version: nextSyncVersion,
+      updatedAt: new Date().toISOString(),
+    });
+
+    await batch.commit();
+
+    if (!this.syncedDocIds['users']) this.syncedDocIds['users'] = new Set<string>();
+    this.syncedDocIds['users'].add(user.id);
+
+    if (!this.syncedDocIds['auditLogs']) this.syncedDocIds['auditLogs'] = new Set<string>();
+    for (const log of newAuditLogs) this.syncedDocIds['auditLogs'].add(log.id);
+
+    if (!this.syncedDocIds['notifications']) this.syncedDocIds['notifications'] = new Set<string>();
+    for (const notif of newNotifications) this.syncedDocIds['notifications'].add(notif.id);
+
+    this.localSyncVersion = nextSyncVersion;
+    this.lastVersionCheckAt = Date.now();
+    this.lastSyncedAt = new Date().toISOString();
+    this.lastError = null;
   }
 
   // Transactional enrollment with waitlist / duplicate check

@@ -262,7 +262,7 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     res.status(404).json({ success: false, message: 'API endpoint not found' });
   });
 
-  // Global error handler (never leaks internal stack/details)
+  // Global error handler (always returns valid JSON and never leaks internal stack/details)
   app.use(
     (
       err: unknown,
@@ -270,10 +270,22 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
       res: express.Response,
       _next: express.NextFunction
     ) => {
+      const errObj = err as { status?: number; type?: string; message?: string } | null;
+      if (errObj?.type === 'entity.parse.failed' || (err instanceof SyntaxError && errObj?.status === 400)) {
+        if (!res.headersSent) {
+          return res.status(400).json({
+            success: false,
+            code: 'INVALID_JSON_BODY',
+            message: 'Invalid JSON request payload.',
+          });
+        }
+        return;
+      }
       console.error('[Server Error]', err instanceof Error ? err.message : err);
       if (!res.headersSent) {
         res.status(500).json({
           success: false,
+          code: 'INTERNAL_SERVER_ERROR',
           message: 'Internal server error',
         });
       }

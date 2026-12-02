@@ -3,6 +3,7 @@ import express from 'express';
 import { getAuth } from 'firebase-admin/auth';
 import { EmailProvider, isEmailDeliveryConfigured } from '../email.ts';
 import { isDemoRoleSwitcherEnabled, resolvePublicBaseUrl } from '../env.ts';
+import { classifyFirebaseAuthError } from '../firebaseErrors.ts';
 import { repo } from '../db/repository.ts';
 import { addAuditLog, createNotification, generateStudentCode } from '../helpers.ts';
 import {
@@ -100,163 +101,316 @@ export function createAuthRouter(emailProvider: EmailProvider): express.Router {
 
   const registerLimit = rateLimiter.middleware('register', 10, 15 * 60 * 1000);
   router.post('/register', registerLimit, validateBody(registerSchema), async (req, res) => {
-    if (!repo.data.schoolSettings.registrationOpen) {
-      return res.status(403).json({
-        success: false,
-        message: 'ምዝገባ ለጊዜው ተዘግቷል (Student registration is currently closed by administration)',
-      });
-    }
+    let createdFirebaseUid: string | null = null;
+    let pushedUser = false;
+    const createdAuditLogs: import('../types.ts').AuditLog[] = [];
+    const createdNotifications: import('../types.ts').NotificationItem[] = [];
+    let newUserId = '';
 
-    const body = (req as any).validatedBody;
-    const email = body.email.toLowerCase().trim();
-    const existing = repo.data.users.find((u) => u.email.toLowerCase() === email);
-    if (existing) {
-      return res.status(400).json({
-        success: false,
-        message: 'በዚህ ኢሜይል አድራሻ የተመዘገበ መለያ አለ (An account with this email already exists)',
-      });
-    }
-
-    // Minor Safeguarding Check (<18 requires guardian details + consent)
-    const age = calculateAgeYears(body.dateOfBirth);
-    const isMinor = age !== null ? age < 18 : true;
-    if (isMinor) {
-      if (!body.guardianName || !body.guardianName.trim()) {
-        return res.status(400).json({
+    try {
+      if (!repo.data.schoolSettings.registrationOpen) {
+        return res.status(403).json({
           success: false,
-          message: 'ከ18 ዓመት በታች ለሆኑ ተማሪዎች የወላጅ/አሳዳጊ ስም ያስፈልጋል (Guardian name is required for students under 18)',
+          code: 'REGISTRATION_CLOSED',
+          message: 'ምዝገባ ለጊዜው ተዘግቷል (Student registration is currently closed by administration)',
         });
       }
-      if ((!body.guardianPhone || !body.guardianPhone.trim()) && (!body.guardianEmail || !body.guardianEmail.trim())) {
-        return res.status(400).json({
+
+      const body = (req as any).validatedBody;
+      const email = body.email.toLowerCase().trim();
+
+      const existing = await repo.findUserByEmail(email);
+      if (existing) {
+        return res.status(409).json({
           success: false,
-          message: 'የወላጅ/አሳዳጊ ስልክ ወይም ኢሜይል ያስፈልጋል (Guardian phone or email is required for minors)',
+          code: 'EMAIL_ALREADY_REGISTERED',
+          message: 'በዚህ ኢሜይል አድራሻ የተመዘገበ መለያ አለ (An account with this email already exists)',
         });
       }
-      if (body.guardianConsent !== true) {
-        return res.status(400).json({
-          success: false,
-          message: 'ከ18 ዓመት በታች ለሆኑ ተማሪዎች የወላጅ/አሳዳጊ ፈቃድ ማረጋገጥ ግዴታ ነው (Parent/guardian consent is required for minors)',
-        });
-      }
-    }
 
-    const studentCount = repo.data.users.filter((u) => u.role === 'STUDENT').length;
-    const newUser: UserRecord = {
-      id: `user-student-${Date.now()}`,
-      studentCode: generateStudentCode(studentCount),
-      name: body.name,
-      baptismalName: body.baptismalName || '',
-      baptismStatus: body.baptismStatus || (body.baptismalName ? 'BAPTIZED' : 'UNKNOWN'),
-      email,
-      passwordHash: hashPassword(body.password),
-      phone: body.phone || '',
-      spiritualFather: body.spiritualFather || '',
-      dateOfBirth: body.dateOfBirth,
-      isMinor,
-      guardianName: body.guardianName || '',
-      guardianPhone: body.guardianPhone || '',
-      guardianEmail: body.guardianEmail || '',
-      guardianConsent: isMinor ? Boolean(body.guardianConsent) : true,
-      guardianConsentAt: body.guardianConsent ? new Date().toISOString() : undefined,
-      role: 'STUDENT',
-      status: 'PENDING_APPROVAL',
-      cohort: body.cohort || 'ክፍል ፲ (Grade 10)',
-      gradeLevel: 'Grade 10',
-      preferredLang: 'am',
-      createdAt: new Date().toISOString(),
-    };
-
-    repo.data.users.push(newUser);
-    addAuditLog(
-      newUser.id,
-      newUser.name,
-      'REGISTRATION_SUBMITTED',
-      `New student registration submitted (minor=${isMinor}, guardianConsent=${newUser.guardianConsent})`,
-      newUser.id
-    );
-
-    // Notify System Admins
-    repo.data.users
-      .filter((u) => u.role === 'SYSTEM_ADMIN')
-      .forEach((adm) => {
-        createNotification(adm.id, {
-          type: 'REGISTRATION',
-          titleAm: 'አዲስ የተማሪ ምዝገባ ቀርቧል',
-          titleEn: 'New Student Registration Pending',
-          titleOm: 'Galmeen Barataa Haaraa Dhufeera',
-          bodyAm: `${newUser.name} ማጽደቂያ በመጠባበቅ ላይ ነው።`,
-          bodyEn: `${newUser.name} is awaiting administrator review.`,
-          bodyOm: `${newUser.name} mirkaneessa eeggachaa jira.`,
-          linkTab: 'registrations',
-        });
-      });
-
-    const emailConfigured = isEmailDeliveryConfigured(emailProvider);
-    let delivery: import('../email.ts').EmailDeliveryResult = {
-      delivered: false,
-      configured: emailConfigured,
-      provider: emailProvider.name,
-    };
-
-    if (emailConfigured) {
-      const sent = await emailProvider.sendEmail({
-        to: newUser.email,
-        subject: 'Alena Gena St. Michael Sunday School — Registration Received',
-        text: `Peace be with you ${newUser.name},\n\nWe have received your Sunday School student registration (${newUser.studentCode}). It is currently awaiting review by a System Administrator. You will receive another notification once approved.`,
-      });
-      delivery = { ...sent, configured: emailConfigured };
-
-      if (!sent.delivered) {
-        addAuditLog(
-          newUser.id,
-          newUser.name,
-          'EMAIL_DELIVERY_FAILED',
-          `Registration confirmation email failed via ${sent.provider}: ${sent.error || 'unknown error'}`,
-          newUser.id
-        );
-      }
-
-      if (isMinor && newUser.guardianEmail) {
-        const guardianDelivery = await emailProvider.sendEmail({
-          to: newUser.guardianEmail,
-          subject: 'Alena Gena St. Michael Sunday School — Guardian Consent Confirmation',
-          text: `Peace be with you ${newUser.guardianName || 'Parent/Guardian'},\n\nThis confirms that a student registration was submitted for ${newUser.name} with guardian consent recorded. Please contact the Sunday School office if you have any questions.`,
-        });
-        if (!guardianDelivery.delivered) {
-          addAuditLog(
-            newUser.id,
-            newUser.name,
-            'EMAIL_DELIVERY_FAILED',
-            `Guardian confirmation email failed via ${guardianDelivery.provider}: ${guardianDelivery.error || 'unknown error'}`,
-            newUser.id
-          );
+      // Minor Safeguarding Check (<18 requires guardian details + consent)
+      const age = calculateAgeYears(body.dateOfBirth);
+      const isMinor = age !== null ? age < 18 : true;
+      if (isMinor) {
+        if (!body.guardianName || !body.guardianName.trim()) {
+          return res.status(400).json({
+            success: false,
+            code: 'GUARDIAN_REQUIRED',
+            message: 'ከ18 ዓመት በታች ለሆኑ ተማሪዎች የወላጅ/አሳዳጊ ስም ያስፈልጋል (Guardian name is required for students under 18)',
+          });
+        }
+        if ((!body.guardianPhone || !body.guardianPhone.trim()) && (!body.guardianEmail || !body.guardianEmail.trim())) {
+          return res.status(400).json({
+            success: false,
+            code: 'GUARDIAN_CONTACT_REQUIRED',
+            message: 'የወላጅ/አሳዳጊ ስልክ ወይም ኢሜይል ያስፈልጋል (Guardian phone or email is required for minors)',
+          });
+        }
+        if (body.guardianConsent !== true) {
+          return res.status(400).json({
+            success: false,
+            code: 'GUARDIAN_CONSENT_REQUIRED',
+            message: 'ከ18 ዓመት በታች ለሆኑ ተማሪዎች የወላጅ/አሳዳጊ ፈቃድ ማረጋገጥ ግዴታ ነው (Parent/guardian consent is required for minors)',
+          });
         }
       }
-    } else {
+
+      const adminApp = repo.getAdminApp();
+      const shouldSyncFirebaseAuth = repo.isFirestoreActive() && Boolean(adminApp);
+      if (shouldSyncFirebaseAuth && adminApp) {
+        const authClient = getAuth(adminApp);
+        try {
+          const existingAuthUser = await authClient.getUserByEmail(email);
+          if (existingAuthUser) {
+            return res.status(409).json({
+              success: false,
+              code: 'EMAIL_ALREADY_REGISTERED',
+              message:
+                'በዚህ ኢሜይል አድራሻ መለያ አስቀድሞ አለ። እባክዎ ይግቡ ወይም በGoogle ይግቡ። (An account with this email already exists in authentication. Please sign in instead.)',
+            });
+          }
+        } catch (authLookupErr: unknown) {
+          const classified = classifyFirebaseAuthError(authLookupErr);
+          if (classified.category !== 'NOT_FOUND') {
+            const dbHealth = repo.getHealth();
+            const logFn =
+              classified.category === 'AUTH_NOT_CONFIGURED' || classified.category === 'AUTH_PROVIDER_DISABLED'
+                ? console.warn
+                : console.error;
+            logFn(
+              `[Register Firebase Auth Lookup Error] project=${dbHealth.firestoreProjectId} category=${classified.category} code=${classified.rawCode || 'none'} upstreamStatus=${classified.upstreamHttpStatus ?? 'n/a'} detail=${classified.safeDiagnostic}`
+            );
+            return res.status(classified.httpStatus).json({
+              success: false,
+              code: classified.apiCode,
+              message: classified.userMessage,
+            });
+          }
+        }
+
+        try {
+          const createdAuth = await authClient.createUser({
+            email,
+            password: body.password,
+            displayName: body.name,
+            disabled: false,
+          });
+          createdFirebaseUid = createdAuth.uid;
+        } catch (authCreateErr: unknown) {
+          const classified = classifyFirebaseAuthError(authCreateErr);
+          const dbHealth = repo.getHealth();
+          const logFn =
+            classified.category === 'AUTH_NOT_CONFIGURED' || classified.category === 'AUTH_PROVIDER_DISABLED'
+              ? console.warn
+              : console.error;
+          logFn(
+            `[Register Firebase Auth Create Error] project=${dbHealth.firestoreProjectId} category=${classified.category} code=${classified.rawCode || 'none'} upstreamStatus=${classified.upstreamHttpStatus ?? 'n/a'} detail=${classified.safeDiagnostic}`
+          );
+          if (classified.category === 'DUPLICATE_EMAIL') {
+            return res.status(409).json({
+              success: false,
+              code: 'EMAIL_ALREADY_REGISTERED',
+              message: classified.userMessage,
+            });
+          }
+          if (classified.category === 'VALIDATION_ERROR') {
+            return res.status(400).json({
+              success: false,
+              code: 'VALIDATION_ERROR',
+              message: classified.userMessage,
+            });
+          }
+          return res.status(classified.httpStatus >= 500 ? classified.httpStatus : 503).json({
+            success: false,
+            code: classified.apiCode === 'FIREBASE_AUTH_ERROR' ? 'FIREBASE_AUTH_CREATE_FAILED' : classified.apiCode,
+            message:
+              classified.apiCode === 'FIREBASE_AUTH_ERROR'
+                ? 'የተማሪ መለያ በFirebase Auth መፍጠር አልተቻለም። እባክዎ ትንሽ ቆይተው ይሞክሩ። (Could not create student authentication account. Please try again later.)'
+                : classified.userMessage,
+          });
+        }
+      }
+
+      const studentCount = repo.data.users.filter((u) => u.role === 'STUDENT').length;
+      const nowIso = new Date().toISOString();
+      newUserId = `user-student-${Date.now()}-${crypto.randomInt(100, 999)}`;
+
+      const newUser: UserRecord = {
+        id: newUserId,
+        ...(createdFirebaseUid ? { firebaseUid: createdFirebaseUid } : {}),
+        studentCode: generateStudentCode(studentCount),
+        name: body.name,
+        baptismalName: body.baptismalName || '',
+        baptismStatus: body.baptismStatus || (body.baptismalName ? 'BAPTIZED' : 'UNKNOWN'),
+        email,
+        passwordHash: hashPassword(body.password),
+        phone: body.phone || '',
+        spiritualFather: body.spiritualFather || '',
+        ...(body.dateOfBirth ? { dateOfBirth: body.dateOfBirth } : {}),
+        isMinor,
+        guardianName: body.guardianName || '',
+        guardianPhone: body.guardianPhone || '',
+        guardianEmail: body.guardianEmail || '',
+        guardianConsent: isMinor ? Boolean(body.guardianConsent) : true,
+        ...(body.guardianConsent ? { guardianConsentAt: nowIso } : {}),
+        role: 'STUDENT',
+        status: 'PENDING_APPROVAL',
+        cohort: body.cohort || 'ክፍል ፲ (Grade 10)',
+        gradeLevel: 'Grade 10',
+        preferredLang: 'am',
+        createdAt: nowIso,
+      };
+
+      repo.data.users.push(newUser);
+      pushedUser = true;
+
       addAuditLog(
         newUser.id,
         newUser.name,
-        'REGISTRATION_EMAIL_SKIPPED',
-        `Registration confirmation email skipped because email provider (${emailProvider.name}) is not configured`,
+        'REGISTRATION_SUBMITTED',
+        `New student registration submitted (minor=${isMinor}, guardianConsent=${newUser.guardianConsent})`,
         newUser.id
       );
-    }
+      if (repo.data.auditLogs[0]) createdAuditLogs.push(repo.data.auditLogs[0]);
 
-    repo.save();
+      // Notify System Admins
+      repo.data.users
+        .filter((u) => u.role === 'SYSTEM_ADMIN')
+        .forEach((adm) => {
+          const notif = createNotification(adm.id, {
+            type: 'REGISTRATION',
+            titleAm: 'አዲስ የተማሪ ምዝገባ ቀርቧል',
+            titleEn: 'New Student Registration Pending',
+            titleOm: 'Galmeen Barataa Haaraa Dhufeera',
+            bodyAm: `${newUser.name} ማጽደቂያ በመጠባበቅ ላይ ነው።`,
+            bodyEn: `${newUser.name} is awaiting administrator review.`,
+            bodyOm: `${newUser.name} mirkaneessa eeggachaa jira.`,
+            linkTab: 'registrations',
+          });
+          createdNotifications.push(notif);
+        });
 
-    res.status(201).json({
-      success: true,
-      message:
-        'ምዝገባዎ በተሳካ ሁኔታ ተልኳል! በሰንበት ትምህርት ቤቱ አስተዳዳሪ ተገምግሞ ሲጸድቅ መግባት ይችላሉ። (Registration submitted! Awaiting administrator approval.)',
-      emailDelivery: {
+      const emailConfigured = isEmailDeliveryConfigured(emailProvider);
+      let delivery: import('../email.ts').EmailDeliveryResult = {
+        delivered: false,
+        configured: emailConfigured,
+        provider: emailProvider.name,
+      };
+
+      if (emailConfigured) {
+        try {
+          const sent = await emailProvider.sendEmail({
+            to: newUser.email,
+            subject: 'Alena Gena St. Michael Sunday School — Registration Received',
+            text: `Peace be with you ${newUser.name},\n\nWe have received your Sunday School student registration (${newUser.studentCode}). It is currently awaiting review by a System Administrator. You will receive another notification once approved.`,
+          });
+          delivery = { ...sent, configured: emailConfigured };
+
+          if (!sent.delivered) {
+            addAuditLog(
+              newUser.id,
+              newUser.name,
+              'EMAIL_DELIVERY_FAILED',
+              `Registration confirmation email failed via ${sent.provider}: ${sent.error || 'unknown error'}`,
+              newUser.id
+            );
+            if (repo.data.auditLogs[0]) createdAuditLogs.push(repo.data.auditLogs[0]);
+          }
+
+          if (isMinor && newUser.guardianEmail) {
+            const guardianDelivery = await emailProvider.sendEmail({
+              to: newUser.guardianEmail,
+              subject: 'Alena Gena St. Michael Sunday School — Guardian Consent Confirmation',
+              text: `Peace be with you ${newUser.guardianName || 'Parent/Guardian'},\n\nThis confirms that a student registration was submitted for ${newUser.name} with guardian consent recorded. Please contact the Sunday School office if you have any questions.`,
+            });
+            if (!guardianDelivery.delivered) {
+              addAuditLog(
+                newUser.id,
+                newUser.name,
+                'EMAIL_DELIVERY_FAILED',
+                `Guardian confirmation email failed via ${guardianDelivery.provider}: ${guardianDelivery.error || 'unknown error'}`,
+                newUser.id
+              );
+              if (repo.data.auditLogs[0]) createdAuditLogs.push(repo.data.auditLogs[0]);
+            }
+          }
+        } catch (mailErr) {
+          console.error('[Register Email Error]', mailErr instanceof Error ? mailErr.message : mailErr);
+        }
+      } else {
+        addAuditLog(
+          newUser.id,
+          newUser.name,
+          'REGISTRATION_EMAIL_SKIPPED',
+          `Registration confirmation email skipped because email provider (${emailProvider.name}) is not configured`,
+          newUser.id
+        );
+        if (repo.data.auditLogs[0]) createdAuditLogs.push(repo.data.auditLogs[0]);
+      }
+
+      await repo.persistNewUserRegistration(newUser, createdAuditLogs, createdNotifications);
+
+      const safeUser = sanitizeUserForCaller(newUser, { id: newUser.id, role: 'STUDENT' });
+      const emailDeliveryPayload = {
         configured: emailConfigured,
         sent: delivery.delivered,
         provider: delivery.provider,
         messageId: delivery.messageId,
-      },
-      user: sanitizeUserForCaller(newUser, { id: newUser.id, role: 'STUDENT' }),
-    });
+      };
+
+      return res.status(201).json({
+        success: true,
+        message:
+          'ምዝገባዎ በተሳካ ሁኔታ ተልኳል! በሰንበት ትምህርት ቤቱ አስተዳዳሪ ተገምግሞ ሲጸድቅ መግባት ይችላሉ። (Registration submitted! Awaiting administrator approval.)',
+        data: {
+          user: safeUser,
+          emailDelivery: emailDeliveryPayload,
+        },
+        emailDelivery: emailDeliveryPayload,
+        user: safeUser,
+      });
+    } catch (err) {
+      console.error('[Register Unexpected Error]', err instanceof Error ? err.message : err);
+
+      if (pushedUser && newUserId) {
+        repo.data.users = repo.data.users.filter((u) => u.id !== newUserId);
+      }
+      if (createdAuditLogs.length > 0) {
+        const logIds = new Set(createdAuditLogs.map((l) => l.id));
+        repo.data.auditLogs = repo.data.auditLogs.filter((l) => !logIds.has(l.id));
+      }
+      if (createdNotifications.length > 0) {
+        const notifIds = new Set(createdNotifications.map((n) => n.id));
+        repo.data.notifications = repo.data.notifications.filter((n) => !notifIds.has(n.id));
+      }
+      if (createdFirebaseUid) {
+        const adminApp = repo.getAdminApp();
+        if (adminApp) {
+          await getAuth(adminApp)
+            .deleteUser(createdFirebaseUid)
+            .catch((delErr) =>
+              console.error(
+                '[Register Rollback Error]',
+                delErr instanceof Error ? delErr.message : delErr
+              )
+            );
+        }
+      }
+
+      if (!res.headersSent) {
+        const errText = (err instanceof Error ? err.message : String(err)).toLowerCase();
+        const isTransientOrFirestorePerm =
+          errText.includes('unavailable') ||
+          errText.includes('deadline_exceeded') ||
+          errText.includes('permission_denied');
+        return res.status(isTransientOrFirestorePerm ? 503 : 500).json({
+          success: false,
+          code: isTransientOrFirestorePerm ? 'FIRESTORE_UNAVAILABLE' : 'REGISTRATION_FAILED',
+          message:
+            'ምዝገባውን ማስቀመጥ አልተቻለም። እባክዎ እንደገና ይሞክሩ። (Could not complete student registration. Please try again.)',
+        });
+      }
+    }
   });
 
   const loginLimit = rateLimiter.middleware('login', 15, 15 * 60 * 1000);
@@ -504,91 +658,102 @@ export function createAuthRouter(emailProvider: EmailProvider): express.Router {
   // Forgot Password — honest availability & uniform anti-enumeration response
   const forgotLimit = rateLimiter.middleware('forgot-password', 5, 15 * 60 * 1000);
   router.post('/forgot-password', forgotLimit, validateBody(forgotPasswordSchema), async (req, res) => {
-    const emailConfigured = isEmailDeliveryConfigured(emailProvider);
-    const { email } = (req as any).validatedBody;
-    const normalized = email.toLowerCase().trim();
-    const user = repo.data.users.find((u) => u.email.toLowerCase() === normalized);
+    try {
+      const emailConfigured = isEmailDeliveryConfigured(emailProvider);
+      const { email } = (req as any).validatedBody;
+      const normalized = email.toLowerCase().trim();
+      const user = repo.data.users.find((u) => u.email.toLowerCase() === normalized);
 
-    if (!emailConfigured) {
+      if (!emailConfigured) {
+        if (user) {
+          addAuditLog(
+            user.id,
+            user.name,
+            'PASSWORD_RESET_UNAVAILABLE',
+            'Password reset requested while transactional email delivery is unconfigured',
+            user.id
+          );
+          repo.save();
+        }
+        return res.json({
+          success: true,
+          emailDeliveryAvailable: false,
+          emailSent: false,
+          message:
+            'የኢሜይል አገልግሎት በአሁኑ ጊዜ አልተዋቀረም፤ ስለዚህ የይለፍ ቃል መቀየሪያ ኢሜይል አልተላከም። እባክዎ የሰንበት ትምህርት ቤቱን ዋና አስተዳዳሪ ያነጋግሩ። (Email delivery is currently unavailable, so no password reset email was sent. Please contact your Sunday School System Administrator for assistance.)',
+        });
+      }
+
       if (user) {
-        addAuditLog(
-          user.id,
-          user.name,
-          'PASSWORD_RESET_UNAVAILABLE',
-          'Password reset requested while transactional email delivery is unconfigured',
-          user.id
-        );
+        repo.data.passwordResets = repo.data.passwordResets.filter((r) => r.userId !== user.id);
+
+        const rawToken = crypto.randomBytes(16).toString('hex');
+        const tokenHash = sha256Hex(rawToken);
+        const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
+        repo.data.passwordResets.push({
+          id: `rst-${Date.now()}-${crypto.randomInt(100, 999)}`,
+          userId: user.id,
+          email: user.email,
+          tokenHash,
+          expiresAt,
+          createdAt: new Date().toISOString(),
+        });
+
+        const appUrl = resolvePublicBaseUrl(req);
+        const resetLink = `${appUrl}/?resetToken=${rawToken}&email=${encodeURIComponent(user.email)}`;
+
+        const delivery = await emailProvider.sendEmail({
+          to: user.email,
+          subject: 'Alena Gena St. Michael Sunday School — Password Reset Request',
+          text: [
+            `Peace be with you ${user.name},`,
+            '',
+            'We received a request to reset your Sunday School account password.',
+            `Your single-use reset token (valid for 30 minutes): ${rawToken}`,
+            `Or open this link: ${resetLink}`,
+            '',
+            'If you did not request this, you can safely ignore this message.',
+          ].join('\n'),
+        });
+
+        if (delivery.delivered) {
+          addAuditLog(
+            user.id,
+            user.name,
+            'PASSWORD_RESET_REQUESTED',
+            `Reset email delivered via ${delivery.provider} (messageId=${delivery.messageId || 'n/a'})`,
+            user.id
+          );
+        } else {
+          addAuditLog(
+            user.id,
+            user.name,
+            'PASSWORD_RESET_EMAIL_FAILED',
+            `Reset email delivery failed via ${delivery.provider}: ${delivery.error || 'unknown error'}`,
+            user.id
+          );
+        }
         repo.save();
       }
+
+      // Identical status and message regardless of account existence (anti-enumeration)
       return res.json({
         success: true,
-        emailDeliveryAvailable: false,
-        emailSent: false,
+        emailDeliveryAvailable: true,
         message:
-          'የኢሜይል አገልግሎት በአሁኑ ጊዜ አልተዋቀረም፤ ስለዚህ የይለፍ ቃል መቀየሪያ ኢሜይል አልተላከም። እባክዎ የሰንበት ትምህርት ቤቱን ዋና አስተዳዳሪ ያነጋግሩ። (Email delivery is currently unavailable, so no password reset email was sent. Please contact your Sunday School System Administrator for assistance.)',
+          'በዚህ ኢሜይል የተመዘገበ መለያ ካለ የይለፍ ቃል መቀየሪያ መመሪያ ወደ ኢሜይልዎ ተልኳል (ለ30 ደቂቃ ያገለግላል)። (If an account matches this email, single-use reset instructions valid for 30 minutes have been sent.)',
       });
-    }
-
-    if (user) {
-      repo.data.passwordResets = repo.data.passwordResets.filter((r) => r.userId !== user.id);
-
-      const rawToken = crypto.randomBytes(16).toString('hex');
-      const tokenHash = sha256Hex(rawToken);
-      const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-
-      repo.data.passwordResets.push({
-        id: `rst-${Date.now()}-${crypto.randomInt(100, 999)}`,
-        userId: user.id,
-        email: user.email,
-        tokenHash,
-        expiresAt,
-        createdAt: new Date().toISOString(),
-      });
-
-      const appUrl = resolvePublicBaseUrl(req);
-      const resetLink = `${appUrl}/?resetToken=${rawToken}&email=${encodeURIComponent(user.email)}`;
-
-      const delivery = await emailProvider.sendEmail({
-        to: user.email,
-        subject: 'Alena Gena St. Michael Sunday School — Password Reset Request',
-        text: [
-          `Peace be with you ${user.name},`,
-          '',
-          'We received a request to reset your Sunday School account password.',
-          `Your single-use reset token (valid for 30 minutes): ${rawToken}`,
-          `Or open this link: ${resetLink}`,
-          '',
-          'If you did not request this, you can safely ignore this message.',
-        ].join('\n'),
-      });
-
-      if (delivery.delivered) {
-        addAuditLog(
-          user.id,
-          user.name,
-          'PASSWORD_RESET_REQUESTED',
-          `Reset email delivered via ${delivery.provider} (messageId=${delivery.messageId || 'n/a'})`,
-          user.id
-        );
-      } else {
-        addAuditLog(
-          user.id,
-          user.name,
-          'PASSWORD_RESET_EMAIL_FAILED',
-          `Reset email delivery failed via ${delivery.provider}: ${delivery.error || 'unknown error'}`,
-          user.id
-        );
+    } catch (err) {
+      console.error('[Forgot Password Error]', err instanceof Error ? err.message : err);
+      if (!res.headersSent) {
+        return res.status(500).json({
+          success: false,
+          code: 'PASSWORD_RESET_FAILED',
+          message: 'Unable to process password reset request right now.',
+        });
       }
-      repo.save();
     }
-
-    // Identical status and message regardless of account existence (anti-enumeration)
-    return res.json({
-      success: true,
-      emailDeliveryAvailable: true,
-      message:
-        'በዚህ ኢሜይል የተመዘገበ መለያ ካለ የይለፍ ቃል መቀየሪያ መመሪያ ወደ ኢሜይልዎ ተልኳል (ለ30 ደቂቃ ያገለግላል)። (If an account matches this email, single-use reset instructions valid for 30 minutes have been sent.)',
-    });
   });
 
   const resetLimit = rateLimiter.middleware('reset-password', 10, 15 * 60 * 1000);

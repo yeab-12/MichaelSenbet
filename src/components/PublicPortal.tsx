@@ -93,6 +93,8 @@ export const PublicPortal: React.FC = () => {
   const [regSpiritualFather, setRegSpiritualFather] = useState('');
   const [regCohort, setRegCohort] = useState('ክፍል ፲ (Grade 10)');
   const [regSuccessMessage, setRegSuccessMessage] = useState<string | null>(null);
+  const [regErrorMessage, setRegErrorMessage] = useState<string | null>(null);
+  const [isRegisterSubmitting, setIsRegisterSubmitting] = useState(false);
 
   // Login Form State
   const [loginEmail, setLoginEmail] = useState('');
@@ -193,88 +195,143 @@ export const PublicPortal: React.FC = () => {
   const computedAge = computeAgeFromIso(regDateOfBirth);
   const isMinorApplicant = computedAge === null ? true : computedAge < 18;
 
+  const parseApiJsonSafe = async (res: Response): Promise<{ data: any | null; isJson: boolean }> => {
+    const rawText = await res.text().catch(() => '');
+    if (!rawText) return { data: null, isJson: false };
+    try {
+      return { data: JSON.parse(rawText), isJson: true };
+    } catch {
+      return { data: null, isJson: false };
+    }
+  };
+
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isRegisterSubmitting) return;
+    setRegErrorMessage(null);
+    setRegSuccessMessage(null);
+
     if (!regName.trim() || !regEmail.trim()) {
-      showToast(pickLang(lang, 'እባክዎ ሙሉ ስም እና ኢሜይል ያስገቡ', 'Please fill required fields', 'Maaloo maqaa fi imeelii guutaa'), 'error');
+      const msg = pickLang(lang, 'እባክዎ ሙሉ ስም እና ኢሜይል ያስገቡ', 'Please fill required fields', 'Maaloo maqaa fi imeelii guutaa');
+      setRegErrorMessage(msg);
+      showToast(msg, 'error');
       return;
     }
     if (regPassword.length < 8 || !/[A-Za-z]/.test(regPassword) || !/[0-9]/.test(regPassword)) {
-      showToast(
-        pickLang(
-          lang,
-          'የይለፍ ቃል ቢያንስ 8 ሆሄያት (ፊደላትና ቁጥሮችን ያካተተ) መሆን አለበት',
-          'Password must be at least 8 characters with letters and numbers',
-          'Jechi iccitii yoo xiqqaate qubee fi lakkoofsa 8 qabaachuu qaba'
-        ),
-        'error'
+      const msg = pickLang(
+        lang,
+        'የይለፍ ቃል ቢያንስ 8 ሆሄያት (ፊደላትና ቁጥሮችን ያካተተ) መሆን አለበት',
+        'Password must be at least 8 characters with letters and numbers',
+        'Jechi iccitii yoo xiqqaate qubee fi lakkoofsa 8 qabaachuu qaba'
       );
+      setRegErrorMessage(msg);
+      showToast(msg, 'error');
       return;
     }
     if (regPassword !== regConfirmPassword) {
-      showToast(pickLang(lang, 'የይለፍ ቃሎቹ አይመሳሰሉም', 'Passwords do not match', 'Jechi iccitii wal hin simu'), 'error');
+      const msg = pickLang(lang, 'የይለፍ ቃሎቹ አይመሳሰሉም', 'Passwords do not match', 'Jechi iccitii wal hin simu');
+      setRegErrorMessage(msg);
+      showToast(msg, 'error');
       return;
     }
     if (isMinorApplicant && (!regGuardianName.trim() || (!regGuardianPhone.trim() && !regGuardianEmail.trim()) || !regGuardianConsent)) {
+      setRegErrorMessage(t.guardianConsentHeading);
       showToast(t.guardianConsentHeading, 'error');
       return;
     }
 
-    const res = await apiFetch('/api/v1/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: regName,
-        baptismalName: regBaptismalName,
-        baptismStatus: regBaptismStatus,
-        email: regEmail,
-        password: regPassword,
-        phone: regPhone,
-        dateOfBirth: regDateOfBirth,
-        guardianName: regGuardianName || undefined,
-        guardianPhone: regGuardianPhone || undefined,
-        guardianEmail: regGuardianEmail || undefined,
-        guardianConsent: regGuardianConsent,
-        spiritualFather: regSpiritualFather || undefined,
-        cohort: regCohort,
-      }),
-    });
-    const data = await res.json();
-    if (data.success) {
-      setRegSuccessMessage(data.message);
-      showToast(pickLang(lang, 'የተማሪ ምዝገባ ተልኳል!', 'Registration submitted for approval', 'Galmeen ergameera!'), 'success');
-      setRegName('');
-      setRegBaptismalName('');
-      setRegEmail('');
-      setRegPassword('');
-      setRegConfirmPassword('');
-      setRegPhone('');
-      setRegGuardianName('');
-      setRegGuardianPhone('');
-      setRegGuardianEmail('');
-      setRegGuardianConsent(false);
-      setRegSpiritualFather('');
-    } else {
-      showToast(data.message || 'Registration failed', 'error');
+    setIsRegisterSubmitting(true);
+    try {
+      const res = await apiFetch('/api/v1/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: regName,
+          baptismalName: regBaptismalName,
+          baptismStatus: regBaptismStatus,
+          email: regEmail,
+          password: regPassword,
+          phone: regPhone,
+          dateOfBirth: regDateOfBirth,
+          guardianName: regGuardianName || undefined,
+          guardianPhone: regGuardianPhone || undefined,
+          guardianEmail: regGuardianEmail || undefined,
+          guardianConsent: regGuardianConsent,
+          spiritualFather: regSpiritualFather || undefined,
+          cohort: regCohort,
+        }),
+      });
+      const { data } = await parseApiJsonSafe(res);
+      if (res.ok && data?.success) {
+        setRegSuccessMessage(data.message);
+        showToast(pickLang(lang, 'የተማሪ ምዝገባ ተልኳል!', 'Registration submitted for approval', 'Galmeen ergameera!'), 'success');
+        setRegName('');
+        setRegBaptismalName('');
+        setRegEmail('');
+        setRegPassword('');
+        setRegConfirmPassword('');
+        setRegPhone('');
+        setRegGuardianName('');
+        setRegGuardianPhone('');
+        setRegGuardianEmail('');
+        setRegGuardianConsent(false);
+        setRegSpiritualFather('');
+      } else {
+        const errMsg =
+          data?.message ||
+          pickLang(
+            lang,
+            'ምዝገባውን መላክ አልተቻለም። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።',
+            'Unable to complete registration right now. Please try again shortly.',
+            'Galmee erguun hin dandaʼamne. Maaloo yeroo muraasa booda irra deebiʼaa yaalaa.'
+          );
+        setRegErrorMessage(errMsg);
+        showToast(errMsg, 'error');
+      }
+    } catch {
+      const netMsg = pickLang(
+        lang,
+        'ከአገልጋዩ ጋር መገናኘት አልተቻለም። እባክዎ የኢንተርኔት ግንኙነትዎን ያረጋግጡ።',
+        'Could not reach the registration server. Please check your connection and try again.',
+        'Sarvarii waliin wal qunnamuun hin dandaʼamne. Maaloo irra deebiʼaa yaalaa.'
+      );
+      setRegErrorMessage(netMsg);
+      showToast(netMsg, 'error');
+    } finally {
+      setIsRegisterSubmitting(false);
     }
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
-    const res = await apiFetch('/api/v1/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: loginEmail, password: loginPassword }),
-    });
-    const data = await res.json();
-    if (data.success && data.user) {
-      setCurrentUser(data.user);
-      triggerRefresh();
-      showToast(`${pickLang(lang, 'እንኳን ደህና መጡ', 'Welcome back', 'Baga nagaan dhuftan')} ${data.user.name}!`, 'success');
-      setActiveTab('dashboard');
-    } else {
-      setLoginError(data.message || 'Sign in failed');
+    try {
+      const res = await apiFetch('/api/v1/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+      });
+      const { data } = await parseApiJsonSafe(res);
+      if (res.ok && data?.success && data?.user) {
+        setCurrentUser(data.user);
+        triggerRefresh();
+        showToast(`${pickLang(lang, 'እንኳን ደህና መጡ', 'Welcome back', 'Baga nagaan dhuftan')} ${data.user.name}!`, 'success');
+        setActiveTab('dashboard');
+      } else {
+        setLoginError(
+          data?.message ||
+            pickLang(lang, 'መግባት አልተቻለም። እባክዎ እንደገና ይሞክሩ።', 'Sign in failed. Please try again.', 'Seenuun hin dandaʼamne.')
+        );
+      }
+    } catch {
+      setLoginError(
+        pickLang(
+          lang,
+          'ከአገልጋዩ ጋር መገናኘት አልተቻለም።',
+          'Could not reach the authentication server. Please try again.',
+          'Sarvarii waliin wal qunnamuun hin dandaʼamne.'
+        )
+      );
     }
   };
 
@@ -1100,6 +1157,11 @@ export const PublicPortal: React.FC = () => {
                   {regSuccessMessage}
                 </div>
               )}
+              {regErrorMessage && (
+                <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-700 text-xs text-rose-700 dark:text-rose-200">
+                  {regErrorMessage}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
@@ -1178,9 +1240,12 @@ export const PublicPortal: React.FC = () => {
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-[#C9A646] hover:bg-[#D4AF37] text-[#0C1425] text-sm font-bold cursor-pointer"
+                disabled={isRegisterSubmitting}
+                className="w-full py-3 rounded-xl bg-[#C9A646] hover:bg-[#D4AF37] disabled:opacity-60 text-[#0C1425] text-sm font-bold cursor-pointer"
               >
-                {t.submit}
+                {isRegisterSubmitting
+                  ? pickLang(lang, 'በመላክ ላይ...', 'Submitting...', 'Ergamaa jira...')
+                  : t.submit}
               </button>
             </form>
           )}

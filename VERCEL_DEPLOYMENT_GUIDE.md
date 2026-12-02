@@ -8,7 +8,7 @@ This guide covers manual deployment from GitHub to **Vercel** using only the fre
 
 The repository deploys as a **single unified Vercel project**:
 - **Frontend SPA**: Built with Vite (`npm run build`) into `dist/` — includes Amharic (`am`), Afaan Oromoo (`om`), and English (`en`) UI, Service Worker/PWA offline support, and client Google Sign-In (`firebase-applet-config.json`).
-- **Backend API**: Express REST API (`/api/v1/*`, `/robots.txt`, `/sitemap.xml`) wrapped inside Vercel Serverless Function `api/index.ts` and routed via `vercel.json`.
+- **Backend API**: Express REST API (`/api/v1/*`, `/robots.txt`, `/sitemap.xml`) sourced in `server/vercelHandler.ts`, bundled into pure Node.js ESM `api/index.mjs` during `npm run build`, and routed via `vercel.json`.
 - **Same-Origin HTTPS Cookies**: Because both the React frontend and `/api/v1/*` run on your `https://<project>.vercel.app` origin, `HttpOnly`, `SameSite=Lax`, `Secure` session cookies (`stmichael_sid`) and CSRF tokens (`stmichael_csrf`) work natively across browsers without third-party cookie blocking.
 - **Persistent Production Database**: Cloud Firestore (project `alemgena-saint-michael`, database `(default)`) accessed exclusively from server routes via Firebase Admin SDK.
 
@@ -56,7 +56,7 @@ Vercel automatically reads `vercel.json`, which configures the build and SPA/API
 | **Install Command** | `npm install` |
 | **Node.js Runtime** | `20.x` or `22.x` (Vercel default LTS) |
 
-Do **not** delete `vercel.json` or `api/index.ts` — `vercel.json` guarantees that `/api/*`, `/robots.txt`, and `/sitemap.xml` route to `api/index.ts`, while static files and deep SPA routes (`/courses`, `/mezmurs`, etc.) fall back cleanly to `/index.html`.
+Do **not** delete `vercel.json` or `server/vercelHandler.ts` — `npm run build` bundles `server/vercelHandler.ts` into `api/index.mjs`, and `vercel.json` guarantees that `/api/*`, `/robots.txt`, and `/sitemap.xml` route to `api/index.mjs`, while static files and deep SPA routes (`/courses`, `/mezmurs`, etc.) fall back cleanly to `/index.html`.
 
 ---
 
@@ -109,10 +109,11 @@ Client-side Google Sign-In (`signInWithPopup`) rejects unknown production hostna
 ## 6. Firestore Credentials, IAM Permissions & Data Migration
 
 ### Service Account & Least-Privilege IAM
-- If you generated a key via **Firebase Console → Project Settings → Service Accounts → Generate New Private Key**, that service account (`firebase-adminsdk-...@alemgena-saint-michael.iam.gserviceaccount.com`) has Firebase Admin SDK access to read/write Cloud Firestore and verify Firebase Auth ID tokens.
+- If you generated a key via **Firebase Console → Project Settings → Service Accounts → Generate New Private Key**, that service account (`firebase-adminsdk-...@alemgena-saint-michael.iam.gserviceaccount.com`) has Firebase Admin SDK access to read/write Cloud Firestore, manage Firebase Auth users, and verify ID tokens.
 - If you create a dedicated custom Google Cloud Service Account instead, grant it at minimum:
-  - `roles/datastore.user` (Cloud Datastore User) — required to read and write all Firestore collections in `(default)`.
-  - `roles/firebaseauth.viewer` *(optional)* — allows `verifyIdToken(idToken, true)` token revocation checks in addition to cryptographic signature verification (the server safely falls back to `verifyIdToken(idToken, false)` if `roles/firebaseauth.viewer` is absent).
+  - `roles/datastore.user` (`Cloud Datastore User`) — required to read and write all Firestore collections in `(default)`.
+  - `roles/firebaseauth.admin` (`Firebase Authentication Admin`) — **required** for student registration (`getUserByEmail` / `createUser`) and rollback checks (a Firestore role alone does not grant Firebase Auth user-management access).
+- Under **Firebase Console → Build → Authentication → Sign-in method**, ensure **Email/Password** (and **Google**, if used) is enabled so Identity Toolkit API is active for `alemgena-saint-michael`.
 
 ### Migrating / Seeding Firestore Data
 The server automatically seeds default Orthodox Tewahedo courses, lessons, Mezmurs, academic terms, and initial role accounts into Firestore the first time an empty database initializes (`repo.init()`). If you already have existing local `.data/runtime-store.json` or an exported System Admin backup JSON file (`stmichael-backup-*.json`) to transfer:
@@ -206,6 +207,7 @@ Wait until initial admin approval / login verification passes before opening reg
 | **`403 CORS_ORIGIN_DENIED`** in browser DevTools | The browser's `Origin` header (`https://...vercel.app`) is missing from `ALLOWED_ORIGINS` (common when using a custom alias or when `ALLOWED_ORIGINS` has a trailing `/` or `http://`). | Copy the exact browser origin (`https://<your-app>.vercel.app`, no trailing slash) into `ALLOWED_ORIGINS` in Vercel and redeploy. Preview deployment URLs matching `VERCEL_URL` / `VERCEL_BRANCH_URL` are also trusted automatically. |
 | **`403 CSRF_MISMATCH`** or session drops after login | `VITE_API_BASE_URL` was accidentally set to a different domain, or browser blocked cross-origin cookies, or `stmichael_csrf` cookie was not read on the first `POST`. | Leave `VITE_API_BASE_URL` **unset** in Vercel so frontend and `/api/v1/*` share the same HTTPS origin. Confirm `ALLOWED_ORIGINS` matches the address bar URL. |
 | **`7 PERMISSION_DENIED`** in Firestore logs | The Service Account lacks Firestore IAM permission on project `alemgena-saint-michael` or database `(default)`. | Verify you generated the JSON key from project `alemgena-saint-michael`, or grant the service account **`Cloud Datastore User` (`roles/datastore.user`)** in Google Cloud IAM. |
+| **`503 FIREBASE_AUTH_PERMISSION_DENIED` or `FIREBASE_AUTH_NOT_CONFIGURED`** during registration | Service Account lacks `roles/firebaseauth.admin`, `FIREBASE_SERVICE_ACCOUNT_JSON` belongs to another project, or Firebase Authentication / Email-Password sign-in is not yet enabled on `alemgena-saint-michael`. | Grant **`Firebase Authentication Admin` (`roles/firebaseauth.admin`)** to the service account, ensure `FIREBASE_SERVICE_ACCOUNT_JSON` matches `alemgena-saint-michael`, enable **Email/Password** in Firebase Console → Authentication → Sign-in method, and check Identity Toolkit API (`identitytoolkit.googleapis.com`). |
 | **Google Sign-In fails (`auth/unauthorized-domain` or `503 GOOGLE_AUTH_UNAVAILABLE`)** | Vercel domain isn't listed in Firebase Authorized Domains, or Admin SDK failed to initialize (`FIREBASE_SERVICE_ACCOUNT_JSON` missing). | Add `<your-app>.vercel.app` to Firebase Console → Authentication → Settings → Authorized domains, and verify `FIREBASE_SERVICE_ACCOUNT_JSON` is set in Vercel. |
 | **File upload fails above ~700 KB on Vercel** | Direct inline base64 uploads stored inside the Firestore `fileBlobs` document have a `~700 KB` limit when `FIREBASE_STORAGE_BUCKET` / persistent disk is unavailable. | Keep document/image uploads under `700 KB` for Firestore blob storage, or configure Firebase Storage (`FIREBASE_STORAGE_BUCKET`) + link external CDN/YouTube URLs for large video/audio files. |
 | **Stale `/api/` route served by browser cache / PWA** | Older Service Worker cached a navigation path before update. | `vite.config.ts` excludes `/^\/api\//`, `/^\/robots\.txt$/`, and `/^\/sitemap\.xml$/` from `navigateFallbackDenylist`. Hard-refresh (`Ctrl+Shift+R`) or unregister old service workers in DevTools → Application. |

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "npx tsx scripts/check-i18n.ts && vite build",
+    "build": "npx tsx scripts/check-i18n.ts && vite build && npm run build:api",
+    "build:api": "esbuild server/vercelHandler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/index.mjs",
     "start": "NODE_ENV=production tsx server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",

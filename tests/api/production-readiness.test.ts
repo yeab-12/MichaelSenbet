@@ -6,13 +6,19 @@ import { AddressInfo } from 'net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/app.ts';
 import { LmsRepository, repo } from '../../server/db/repository.ts';
-import { validateStartupEnv } from '../../server/env.ts';
+import { parseServiceAccountJson, validateStartupEnv } from '../../server/env.ts';
 import { DisabledEmailProvider, EmailDeliveryResult, EmailPayload, EmailProvider, ResendEmailProvider } from '../../server/email.ts';
-import { escapeCsvCell, isSafeUrl } from '../../server/security.ts';
-import vercelHandler from '../../api/index.ts';
+import { escapeCsvCell, isSafeUrl, rateLimiter } from '../../server/security.ts';
+import vercelHandler from '../../server/vercelHandler.ts';
 
 const mockVerifyIdToken = vi.hoisted(() => ({
   fn: null as null | ((token: string, checkRevoked?: boolean) => Promise<any>),
+}));
+
+const mockAdminAuthOps = vi.hoisted(() => ({
+  getUserByEmail: null as null | ((email: string) => Promise<any>),
+  createUser: null as null | ((props: any) => Promise<any>),
+  deleteUser: null as null | ((uid: string) => Promise<void>),
 }));
 
 vi.mock('firebase-admin/auth', async (importOriginal) => {
@@ -20,8 +26,13 @@ vi.mock('firebase-admin/auth', async (importOriginal) => {
   return {
     ...actual,
     getAuth: (app?: any) => {
-      if (mockVerifyIdToken.fn) {
-        return { verifyIdToken: mockVerifyIdToken.fn } as any;
+      if (mockVerifyIdToken.fn || mockAdminAuthOps.getUserByEmail || mockAdminAuthOps.createUser) {
+        return {
+          verifyIdToken: mockVerifyIdToken.fn,
+          getUserByEmail: mockAdminAuthOps.getUserByEmail,
+          createUser: mockAdminAuthOps.createUser,
+          deleteUser: mockAdminAuthOps.deleteUser || (async () => {}),
+        } as any;
       }
       return actual.getAuth(app);
     },
@@ -150,6 +161,45 @@ describe('1. Environment & Production Startup Validation', () => {
     expect(report.ok).toBe(true);
     expect(report.errors).toHaveLength(0);
     expect(report.flags.emailDeliveryEnabled).toBe(true);
+  });
+
+  it('normalizes double-escaped private_key newlines, outer quotes, and base64 service account JSON', () => {
+    const rawWithEscapedNewlines = JSON.stringify({
+      type: 'service_account',
+      project_id: 'alemgena-saint-michael',
+      client_email: 'firebase-adminsdk@alemgena-saint-michael.iam.gserviceaccount.com',
+      private_key: '-----BEGIN PRIVATE KEY-----\\\\nMIIEvAIBADAN\\\\n-----END PRIVATE KEY-----\\\\n',
+    });
+    const parsedEscaped = parseServiceAccountJson(`'${rawWithEscapedNewlines}'`);
+    expect(parsedEscaped.ok).toBe(true);
+    expect(parsedEscaped.value?.private_key).toContain('\nMIIEvAIBADAN\n');
+    expect(parsedEscaped.value?.private_key).not.toContain('\\n');
+
+    const b64 = Buffer.from(rawWithEscapedNewlines, 'utf-8').toString('base64');
+    const parsedB64 = parseServiceAccountJson(b64);
+    expect(parsedB64.ok).toBe(true);
+    expect(parsedB64.value?.project_id).toBe('alemgena-saint-michael');
+
+    const nonSa = parseServiceAccountJson(
+      JSON.stringify({ type: 'authorized_user', project_id: 'alemgena-saint-michael', client_email: 'a@b.c', private_key: 'PRIVATE KEY' })
+    );
+    expect(nonSa.ok).toBe(false);
+
+    const mismatchReport = validateStartupEnv({
+      NODE_ENV: 'production',
+      SESSION_SIGNING_SECRET: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4',
+      ALLOWED_ORIGINS: 'https://michaelsenbet.vercel.app',
+      FIREBASE_PROJECT_ID: 'alemgena-saint-michael',
+      FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
+        type: 'service_account',
+        project_id: 'different-old-project',
+        client_email: 'sa@different-old-project.iam.gserviceaccount.com',
+        private_key: '-----BEGIN PRIVATE KEY-----\nMIIEvA=\n-----END PRIVATE KEY-----\n',
+      }),
+      ENABLE_DEMO_ROLE_SWITCHER: 'false',
+    });
+    expect(mismatchReport.ok).toBe(false);
+    expect(mismatchReport.errors.some((e) => e.includes('does not match FIREBASE_PROJECT_ID'))).toBe(true);
   });
 });
 
@@ -860,5 +910,246 @@ describe('5. AI Assistant, Google Auth Fallback, SEO & Core LMS Flows', () => {
     const myAttendance = await student.req('GET', '/api/v1/attendance/my');
     expect(myAttendance.status).toBe(200);
     expect(myAttendance.json.records.some((r: any) => r.courseId === courseId && r.status === 'PRESENT')).toBe(true);
+  });
+});
+
+describe('6. Student Registration Integrity, Duplicates, Invalid Input & Rollback', () => {
+  let server: http.Server;
+  let baseUrl: string;
+
+  beforeAll(async () => {
+    await repo.init();
+    const app = createApp();
+    server = app.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+    const addr = server.address() as AddressInfo;
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('registers a student cleanly as PENDING_APPROVAL STUDENT, rejects duplicate email (409), and returns JSON on bad input', async () => {
+    const anon = new TestCookieClient(baseUrl);
+    const email = `reg-success-${Date.now()}@example.org`;
+
+    const okRes = await anon.req('POST', '/api/v1/auth/register', {
+      name: 'Selamawit Reg Test',
+      baptismalName: 'Wolde Mikael',
+      email,
+      password: 'Password123',
+      dateOfBirth: '2000-03-15',
+      spiritualFather: 'Kesis Tesfaye',
+      role: 'SYSTEM_ADMIN', // Must be ignored/overridden server-side
+      status: 'ACTIVE',
+    });
+    expect(okRes.status).toBe(201);
+    expect(okRes.json.success).toBe(true);
+    expect(okRes.json.data?.user?.email).toBe(email);
+    expect(okRes.json.user.role).toBe('STUDENT');
+    expect(okRes.json.user.status).toBe('PENDING_APPROVAL');
+
+    // Duplicate email must fail with 409 JSON
+    const dupRes = await anon.req('POST', '/api/v1/auth/register', {
+      name: 'Duplicate User',
+      email,
+      password: 'Password123',
+      dateOfBirth: '2000-03-15',
+    });
+    expect(dupRes.status).toBe(409);
+    expect(dupRes.json.success).toBe(false);
+    expect(dupRes.json.code).toBe('EMAIL_ALREADY_REGISTERED');
+
+    // Invalid input (bad email & weak password) must return 400 JSON
+    const badRes = await anon.req('POST', '/api/v1/auth/register', {
+      name: 'A',
+      email: 'not-an-email',
+      password: '123',
+    });
+    expect(badRes.status).toBe(400);
+    expect(badRes.json.success).toBe(false);
+    expect(badRes.json.code).toBe('VALIDATION_ERROR');
+
+    // Malformed raw JSON body must return 400 JSON (never HTML/plain-text 500)
+    const malformed = await fetch(`${baseUrl}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"name": "broken"',
+    });
+    expect(malformed.status).toBe(400);
+    const malformedJson = await malformed.json();
+    expect(malformedJson.success).toBe(false);
+    expect(malformedJson.code).toBe('INVALID_JSON_BODY');
+
+    repo.data.users = repo.data.users.filter((u) => u.email !== email);
+  });
+
+  it('rejects duplicate Firebase Auth email (409) and rolls back Firebase Auth user if Firestore write fails', async () => {
+    const anon = new TestCookieClient(baseUrl);
+    const activeSpy = vi.spyOn(repo, 'isFirestoreActive').mockReturnValue(true);
+    const adminAppSpy = vi.spyOn(repo, 'getAdminApp').mockReturnValue({ name: 'mock-admin' } as any);
+    const deletedUids: string[] = [];
+
+    try {
+      // Case 1: Email already exists in Firebase Authentication
+      mockAdminAuthOps.getUserByEmail = async (em: string) => ({ uid: 'existing-fb-uid', email: em });
+      mockAdminAuthOps.createUser = async () => ({ uid: 'should-not-create' });
+      const existingAuthEmail = `fb-dup-${Date.now()}@example.org`;
+      const dupAuthRes = await anon.req('POST', '/api/v1/auth/register', {
+        name: 'Existing FB Auth',
+        email: existingAuthEmail,
+        password: 'Password123',
+        dateOfBirth: '1998-07-20',
+      });
+      expect(dupAuthRes.status).toBe(409);
+      expect(dupAuthRes.json.code).toBe('EMAIL_ALREADY_REGISTERED');
+      expect(repo.data.users.some((u) => u.email === existingAuthEmail)).toBe(false);
+
+      // Case 2: Firebase Auth createUser succeeds, then Firestore persist throws -> rolls back Auth user & memory
+      mockAdminAuthOps.getUserByEmail = async () => {
+        const err: any = new Error('User not found');
+        err.code = 'auth/user-not-found';
+        throw err;
+      };
+      mockAdminAuthOps.createUser = async () => ({ uid: 'uid-to-rollback-123' });
+      mockAdminAuthOps.deleteUser = async (uid: string) => {
+        deletedUids.push(uid);
+      };
+      const persistSpy = vi
+        .spyOn(repo, 'persistNewUserRegistration')
+        .mockRejectedValueOnce(new Error('Simulated Firestore write outage'));
+
+      const failEmail = `rollback-${Date.now()}@example.org`;
+      const failRes = await anon.req('POST', '/api/v1/auth/register', {
+        name: 'Rollback Student',
+        email: failEmail,
+        password: 'Password123',
+        dateOfBirth: '1998-07-20',
+      });
+      expect(failRes.status).toBe(500);
+      expect(failRes.json.success).toBe(false);
+      expect(failRes.json.code).toBe('REGISTRATION_FAILED');
+      expect(deletedUids).toEqual(['uid-to-rollback-123']);
+      expect(repo.data.users.some((u) => u.email === failEmail)).toBe(false);
+
+      persistSpy.mockRestore();
+
+      // Case 3: New Firebase Auth email succeeds end-to-end (createUser + Firestore batch + PENDING_APPROVAL STUDENT)
+      const createdPayloads: any[] = [];
+      mockAdminAuthOps.createUser = async (payload: any) => {
+        createdPayloads.push(payload);
+        return { uid: 'uid-new-student-ok' };
+      };
+      const newAuthEmail = `fb-new-ok-${Date.now()}@example.org`;
+      const okAuthRes = await anon.req('POST', '/api/v1/auth/register', {
+        name: 'Dawit New Auth',
+        email: newAuthEmail,
+        password: 'Password123',
+        dateOfBirth: '1999-04-10',
+      });
+      expect(okAuthRes.status).toBe(201);
+      expect(okAuthRes.json.success).toBe(true);
+      expect(okAuthRes.json.user.role).toBe('STUDENT');
+      expect(okAuthRes.json.user.status).toBe('PENDING_APPROVAL');
+      expect(createdPayloads[0]?.email).toBe(newAuthEmail);
+      repo.data.users = repo.data.users.filter((u) => u.email !== newAuthEmail);
+
+      // Case 4: Firebase Admin Auth failure modes return accurate 503 structured JSON without leaking credentials
+      const errScenarios: Array<{ err: any; expectedStatus: number; expectedCode: string }> = [
+        {
+          err: Object.assign(new Error('Missing Firebase Authentication Admin IAM role'), {
+            code: 'auth/insufficient-permission',
+            httpResponse: { status: 403 },
+          }),
+          expectedStatus: 503,
+          expectedCode: 'FIREBASE_AUTH_PERMISSION_DENIED',
+        },
+        {
+          err: Object.assign(new Error('CONFIGURATION_NOT_FOUND'), {
+            code: 'auth/configuration-not-found',
+            httpResponse: { status: 400 },
+          }),
+          expectedStatus: 503,
+          expectedCode: 'FIREBASE_AUTH_NOT_CONFIGURED',
+        },
+        {
+          err: Object.assign(new Error('An internal error occurred while extracting error code'), {
+            code: 'auth/internal-error',
+            httpResponse: {
+              status: 403,
+              data: {
+                error: {
+                  status: 'PERMISSION_DENIED',
+                  message: 'Identity Toolkit API has not been used in project 245413276617 or it is disabled.',
+                },
+              },
+            },
+          }),
+          expectedStatus: 503,
+          expectedCode: 'FIREBASE_AUTH_PERMISSION_DENIED',
+        },
+        {
+          err: Object.assign(new Error('invalid_grant: Invalid JWT Signature'), {
+            code: 'auth/invalid-credential',
+          }),
+          expectedStatus: 503,
+          expectedCode: 'FIREBASE_AUTH_MISCONFIGURED',
+        },
+        {
+          err: Object.assign(new Error('Network request failed'), {
+            code: 'auth/network-request-failed',
+          }),
+          expectedStatus: 503,
+          expectedCode: 'FIREBASE_AUTH_UNAVAILABLE',
+        },
+      ];
+
+      for (const scenario of errScenarios) {
+        rateLimiter.clear();
+        mockAdminAuthOps.getUserByEmail = async () => {
+          throw scenario.err;
+        };
+        const res = await anon.req('POST', '/api/v1/auth/register', {
+          name: 'Auth Error Test',
+          email: `fb-err-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.org`,
+          password: 'Password123',
+          dateOfBirth: '1999-04-10',
+        });
+        expect(res.status).toBe(scenario.expectedStatus);
+        expect(res.json.success).toBe(false);
+        expect(res.json.code).toBe(scenario.expectedCode);
+        expect(JSON.stringify(res.json)).not.toContain('PRIVATE KEY');
+        expect(JSON.stringify(res.json)).not.toContain('invalid_grant');
+      }
+
+      // Case 5: createUser throws auth/operation-not-allowed -> 503 FIREBASE_AUTH_PROVIDER_DISABLED
+      mockAdminAuthOps.getUserByEmail = async () => {
+        const err: any = new Error('User not found');
+        err.code = 'auth/user-not-found';
+        throw err;
+      };
+      mockAdminAuthOps.createUser = async () => {
+        const err: any = new Error('PASSWORD_LOGIN_DISABLED');
+        err.code = 'auth/operation-not-allowed';
+        throw err;
+      };
+      const disabledProviderEmail = `fb-disabled-${Date.now()}@example.org`;
+      const disabledRes = await anon.req('POST', '/api/v1/auth/register', {
+        name: 'Disabled Provider Test',
+        email: disabledProviderEmail,
+        password: 'Password123',
+        dateOfBirth: '1999-04-10',
+      });
+      expect(disabledRes.status).toBe(503);
+      expect(disabledRes.json.code).toBe('FIREBASE_AUTH_PROVIDER_DISABLED');
+      expect(repo.data.users.some((u) => u.email === disabledProviderEmail)).toBe(false);
+    } finally {
+      mockAdminAuthOps.getUserByEmail = null;
+      mockAdminAuthOps.createUser = null;
+      mockAdminAuthOps.deleteUser = null;
+      activeSpy.mockRestore();
+      adminAppSpy.mockRestore();
+    }
   });
 });

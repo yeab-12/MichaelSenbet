@@ -1,0 +1,6 @@
+{
+  "name": "Alena Gena St. Michael Sunday School Platform",
+  "description": "Comprehensive Orthodox Tewahedo Sunday School Learning Management System for Debre Mihret St. Michael Church with multilingual support, student assessments, attendance tracking, and Mezmur library.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

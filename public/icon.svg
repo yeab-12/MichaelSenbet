@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0C1425"/>
+  <rect x="24" y="24" width="464" height="464" rx="80" fill="none" stroke="#C9A646" stroke-width="10" stroke-opacity="0.45"/>
+  <!-- Ethiopian Orthodox Cross (Meskel) -->
+  <g fill="#C9A646">
+    <rect x="234" y="96" width="44" height="320" rx="8"/>
+    <rect x="116" y="198" width="280" height="44" rx="8"/>
+    <!-- Decorative Finials -->
+    <circle cx="256" cy="96" r="24"/>
+    <circle cx="256" cy="416" r="24"/>
+    <circle cx="116" cy="220" r="24"/>
+    <circle cx="396" cy="220" r="24"/>
+    <!-- Inner Halo Ring -->
+    <circle cx="256" cy="220" r="54" fill="#0C1425" stroke="#C9A646" stroke-width="12"/>
+    <circle cx="256" cy="220" r="18" fill="#E6C973"/>
+  </g>
+</svg>

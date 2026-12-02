@@ -1,0 +1,1191 @@
+# Software Requirements Specification (SRS)
+
+## Tewahedo Sunday School Learning Management System
+
+
+
+Planning and analysis only
+
+No code implementation yet
+
+
+
+[የየኔታ አስጠኚ — መንፈሳዊ የቤት ውስጥ ትምህርቶች | Yeneta Tutors | Arke Digital Learning](https://images.openai.com/static-rsc-4/XOyveCLAy1h9XoR1Lh8lY9ocMmOIm_7u2JUsJaanEfb6otrj0JDONpfa1XdxyvTas5BekDmRZxg9XqybpmD4P8M9KUBw4ktl0KJbPxJw1kHLI4cUEETWHrLHiLCDdiEM1KuGrieltnf-HOEu3R2XcvgsTMkQaH_IuSW6X5PzHMo?purpose=inline)
+
+[EduCore – Modern Learning Management Dashboard UI by Hasan Khan | UI/UX Designer on Dribbble](https://images.openai.com/static-rsc-4/MtRUUSHL2_UGUUQRxLi8_FYb-3WewGpLfPknHgqsGj3Jo5G_nSnNo7xed9DNpCqntW3ao2NvvFYli5T-gc7nFYHDwI0nCoef26KBKg-58QWC5GODBm9RhKzPI_mt8H_qhTkUOsY86-aicJ3WjxF-w31f6ijQyAr13pZKkeRIAZI?purpose=inline)
+
+[Mekane Selam Eyesus Cathedral](https://images.openai.com/static-rsc-4/Gg9XIRLYinD56SPaHKrjTFhzswwgsXr5mZB9GiusphI0JoyrbY-nVr_MZW5ED6k5cq2bF_jkRjM45xGLyaTCOHDJD1ugSQcxiA5fWvZojPLplzAEqrhNC80Gaf15Z31-PzmwIdYhM02OJEuOzQQSuS7yafdq83YisE5WkoBl4v0?purpose=inline)
+
+10
+
+I will treat the prompt as the project planning task. Below is the initial SRS, architecture proposal, permissions, workflows, and implementation roadmap.
+
+Repository inspection limitation: I do not have direct access to your local VS Code project files in this chat. I can prepare this requirements document from the supplied specifications and the project context already available, but the exact repository architecture, existing modules, dependencies, Prisma schema, and current code need to be inspected from an uploaded project ZIP or shared files before finalizing the technical plan.
+
+The current known project context includes a PostgreSQL/Prisma setup and a database migration issue involving `DATABASE_URL`. I will preserve that architecture rather than propose an unnecessary rewrite.&#x20;
+
+# 1. Project overview
+
+## 1.1 Project name
+
+Alena Gena Debre Mihret St. Michael Sunday School Platform
+
+## 1.2 Project purpose
+
+The platform is a web-based Orthodox Tewahedo Sunday School Learning Management System (LMS) designed to digitize and manage Sunday School education.
+
+It provides a centralized platform for:
+
+- Managing students, teachers, and administrators.
+- Delivering Orthodox Christian educational courses.
+- Managing lessons, quizzes, exams, and grades.
+- Tracking student learning progress and attendance.
+- Providing an Orthodox Mezmur audio library.
+- Publishing announcements and notifications.
+- Managing learning resources securely.
+- Providing dashboards and reports for each authorized role.
+
+## 1.3 Problem statement
+
+Traditional Sunday School administration may rely on manual registration, paper-based attendance, physical learning materials, and disconnected communication.
+
+The proposed platform aims to reduce these challenges through:
+
+- Centralized student and user management.
+- Online course and lesson delivery.
+- Digital assessment and grading.
+- Student progress tracking.
+- Audio learning resources.
+- Efficient communication and reporting.
+
+## 1.4 Project objectives
+
+| ID     | Objective                                                 |
+| ------ | --------------------------------------------------------- |
+| OBJ-01 | Digitize Sunday School student registration and approval. |
+| OBJ-02 | Provide secure, role-based access.                        |
+| OBJ-03 | Deliver online courses and lessons.                       |
+| OBJ-04 | Support quizzes, exams, and grading.                      |
+| OBJ-05 | Track attendance and learning progress.                   |
+| OBJ-06 | Provide a searchable Mezmur library.                      |
+| OBJ-07 | Simplify administrative management.                       |
+| OBJ-08 | Support English and Amharic, with Afaan Oromoo planned.   |
+| OBJ-09 | Provide responsive access on mobile, tablet, and desktop. |
+| OBJ-10 | Prepare a maintainable and deployable system.             |
+
+# 2. Scope of the system
+
+## 2.1 In scope
+
+- Public website
+- Authentication
+- Student registration approval
+- Role-based dashboards
+- Course management
+- Module, chapter, and lesson management
+- Video and document lessons
+- Student enrollment
+- Quizzes and exams
+- Grading and results
+- Attendance
+- Progress tracking
+- Mezmur audio library
+- Categories and playlists
+- Notifications
+- Announcements
+- User and role management
+- Reports and analytics
+- Admin settings
+- Responsive UI
+- Localization
+- Testing and deployment
+
+## 2.2 Out of scope for the initial release
+
+These may be future enhancements:
+
+- Native Android/iOS applications
+- Live video conferencing
+- Online payment systems
+- AI-generated religious teaching or theological answers
+- Advanced AI tutoring
+- Automatic speech recognition for Amharic
+- Social media integrations
+- Complex offline synchronization
+- Multi-branch church organization management
+
+These features should not delay the initial working platform.
+
+# 3. Functional requirements
+
+Functional requirements describe what the system must do.
+
+## 3.1 Authentication and user management
+
+| ID     | Requirement                                                  | Priority |
+| ------ | ------------------------------------------------------------ | -------- |
+| FR-001 | Users must be able to log in securely.                       | Must     |
+| FR-002 | Users must be able to log out.                               | Must     |
+| FR-003 | Students must be able to register.                           | Must     |
+| FR-004 | Student registrations must require admin approval.           | Must     |
+| FR-005 | Administrators must approve or reject pending registrations. | Must     |
+| FR-006 | Users must have role-specific access.                        | Must     |
+| FR-007 | Users must be able to manage their profile.                  | Must     |
+| FR-008 | Password reset must be supported.                            | Must     |
+| FR-009 | Administrators must manage user accounts.                    | Must     |
+| FR-010 | Unauthorized users must not access protected pages or APIs.  | Must     |
+
+## 3.2 Course management
+
+| ID     | Requirement                                               | Priority |
+| ------ | --------------------------------------------------------- | -------- |
+| FR-011 | Course administrators must create courses.                | Must     |
+| FR-012 | Course administrators must edit courses.                  | Must     |
+| FR-013 | Courses must contain modules and lessons.                 | Must     |
+| FR-014 | Courses must support text, video, and documents.          | Must     |
+| FR-015 | Course administrators must publish and unpublish courses. | Must     |
+| FR-016 | Students must browse published courses.                   | Must     |
+| FR-017 | Students must access authorized enrolled courses.         | Must     |
+| FR-018 | Students must track lesson completion.                    | Must     |
+| FR-019 | Students must resume incomplete lessons.                  | Should   |
+| FR-020 | Administrators must view course statistics.               | Should   |
+
+## 3.3 Quizzes and exams
+
+| ID     | Requirement                                              | Priority |
+| ------ | -------------------------------------------------------- | -------- |
+| FR-021 | Authorized admins and teachers must create quizzes.      | Must     |
+| FR-022 | Exams must support multiple-choice questions.            | Must     |
+| FR-023 | Exams must support true/false questions.                 | Must     |
+| FR-024 | Exams must support short-answer questions.               | Should   |
+| FR-025 | Exams may have time limits.                              | Must     |
+| FR-026 | Exams may have attempt limits.                           | Must     |
+| FR-027 | Students must submit exam answers.                       | Must     |
+| FR-028 | Objective questions must be automatically graded.        | Must     |
+| FR-029 | Authorized users must manually grade applicable answers. | Must     |
+| FR-030 | Students must view released exam results.                | Must     |
+| FR-031 | Exam answer keys must be protected.                      | Must     |
+
+## 3.4 Attendance and progress
+
+| ID     | Requirement                                                             | Priority |
+| ------ | ----------------------------------------------------------------------- | -------- |
+| FR-032 | Teachers must record attendance for authorized classes.                 | Must     |
+| FR-033 | Attendance must support present, absent, and other configured statuses. | Must     |
+| FR-034 | Students must view their own attendance.                                | Must     |
+| FR-035 | The system must track course completion.                                | Must     |
+| FR-036 | The system must track lesson completion.                                | Must     |
+| FR-037 | Students must view learning progress.                                   | Must     |
+| FR-038 | Administrators must view attendance and progress reports.               | Should   |
+
+## 3.5 Mezmur library
+
+| ID     | Requirement                                    | Priority |
+| ------ | ---------------------------------------------- | -------- |
+| FR-039 | Mezmur administrators must upload audio.       | Must     |
+| FR-040 | Mezmurs must have titles and metadata.         | Must     |
+| FR-041 | Mezmurs must support categories.               | Must     |
+| FR-042 | Users must search the Mezmur library.          | Must     |
+| FR-043 | Users must filter by category or language.     | Should   |
+| FR-044 | Users must play and pause audio.               | Must     |
+| FR-045 | Students must save favorite Mezmurs.           | Should   |
+| FR-046 | Mezmur admins must publish or unpublish audio. | Must     |
+| FR-047 | Mezmurs must support playlists.                | Should   |
+
+## 3.6 Announcements and notifications
+
+| ID     | Requirement                                                | Priority |
+| ------ | ---------------------------------------------------------- | -------- |
+| FR-048 | Authorized admins must publish announcements.              | Must     |
+| FR-049 | Users must view relevant announcements.                    | Must     |
+| FR-050 | Users must receive in-app notifications.                   | Must     |
+| FR-051 | Users must mark notifications as read.                     | Should   |
+| FR-052 | Notifications must respect role and audience restrictions. | Must     |
+
+## 3.7 Reports and analytics
+
+| ID     | Requirement                                      | Priority |
+| ------ | ------------------------------------------------ | -------- |
+| FR-053 | System admins must view user statistics.         | Must     |
+| FR-054 | Course admins must view course statistics.       | Must     |
+| FR-055 | Teachers must view student progress.             | Must     |
+| FR-056 | Administrators must view attendance reports.     | Must     |
+| FR-057 | Administrators must view exam and grade reports. | Should   |
+| FR-058 | Reports must support filtering.                  | Should   |
+| FR-059 | Reports may support CSV or PDF export.           | Could    |
+
+# 4. Non-functional requirements
+
+| Category          | Requirement                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| Security          | Server-side role and permission enforcement.                                                               |
+| Performance       | Common dashboard and listing requests should respond within approximately 2 seconds under normal load.     |
+| Availability      | Production hosting should target at least 99.5% monthly availability, subject to hosting capability.       |
+| Scalability       | The system should support adding users, courses, and audio resources without major architectural redesign. |
+| Usability         | Simple and understandable navigation for students and teachers.                                            |
+| Accessibility     | Keyboard navigation, readable contrast, labels, and accessible controls.                                   |
+| Responsive design | Support 390px mobile, 768px tablet, and 1440px desktop layouts.                                            |
+| Maintainability   | Modular code, reusable components, clear separation of concerns.                                           |
+| Data integrity    | Foreign keys, unique constraints, and validation.                                                          |
+| Localization      | English and Amharic initially, Afaan Oromoo planned.                                                       |
+| Backup            | Scheduled database backups and a documented recovery process.                                              |
+| Privacy           | Users must only access information they are authorized to view.                                            |
+| Logging           | Important security and administrative activities must be logged.                                           |
+| Deployment        | Separate development and production configuration.                                                         |
+
+These are initial target requirements, not measured guarantees. They should be validated during implementation and deployment.
+
+# 5. User roles and permission matrix
+
+## 5.1 Roles
+
+| Role                 | Description                                                |
+| -------------------- | ---------------------------------------------------------- |
+| Guest                | Public visitor without an account.                         |
+| Student              | Approved learner.                                          |
+| Teacher              | Instructor managing assigned classes and student learning. |
+| System Administrator | Manages the entire platform.                               |
+| Course Administrator | Manages assigned courses and learning content.             |
+| Mezmur Administrator | Manages Mezmur audio and metadata.                         |
+
+## 5.2 Permission matrix
+
+✓ Allowed by default for the proposed system; restricted to assigned data where applicable.
+
+| Feature                | Guest  | Student  | Teacher  | System Admin | Course Admin   | Mezmur Admin   |
+| ---------------------- | ------ | -------- | -------- | ------------ | -------------- | -------------- |
+| View public website    | ✓      | ✓        | ✓        | ✓            | ✓              | ✓              |
+| Register               | ✓      | —        | —        | ✓            | —              | —              |
+| View own profile       | —      | ✓        | ✓        | ✓            | ✓              | ✓              |
+| Manage all users       | —      | —        | —        | ✓            | —              | —              |
+| Approve students       | —      | —        | —        | ✓            | —              | —              |
+| View courses           | Public | Enrolled | Assigned | ✓            | Assigned       | —              |
+| Create courses         | —      | —        | Limited  | ✓            | ✓              | —              |
+| Manage lessons         | —      | —        | Assigned | ✓            | ✓              | —              |
+| Create exams           | —      | —        | Assigned | ✓            | ✓              | —              |
+| Grade students         | —      | —        | Assigned | ✓            | Authorized     | —              |
+| Record attendance      | —      | —        | Assigned | ✓            | Authorized     | —              |
+| View own grades        | —      | ✓        | —        | ✓            | —              | —              |
+| Manage Mezmur audio    | —      | —        | —        | ✓            | —              | ✓              |
+| Play published audio   | ✓      | ✓        | ✓        | ✓            | ✓              | ✓              |
+| Manage announcements   | —      | —        | Limited  | ✓            | Authorized     | Authorized     |
+| View platform reports  | —      | —        | Assigned | ✓            | Course reports | Mezmur reports |
+| Manage system settings | —      | —        | —        | ✓            | —              | —              |
+
+### Important authorization rules
+
+1. A student can only access their own profile, grades, exams, and attendance.
+2. A teacher can only manage assigned courses/classes and authorized students.
+3. A course administrator can only manage courses assigned to them.
+4. A Mezmur administrator can only manage authorized audio resources.
+5. A system administrator can manage the entire platform.
+6. Admin access must be verified on the backend, not only in the frontend.
+7. Public visitors can only access published public content.
+
+# 6. Complete page list
+
+## 6.1 Public website
+
+[Kidist Selassie Debre Tsion Mariam | Ethiopian Orthodox Church USA](https://images.openai.com/static-rsc-4/9UQimMZUDD7Yx-hY613hxt5-DmVFVo4hRrWXy9pT1HVu6F2zt0UPKufoX969bfAVFaaEzmL_gb43_OwFQZ_BTcUxj40ePtR9vux_X5jb_dYmmopOGqv5FQ3J7Wkdc-i7Rsu2UvOLx6KAmGX6aq4kEiThxp1VD7XigZgsTpUopd0?purpose=inline)
+
+[SkillSphere - Shadcn UI LMS Template (Full) - Shadcn Studio](https://images.openai.com/static-rsc-4/0OQtmIUONyljEcYrI23kQqov2QDm6s8nan4yGOeSF_Q4vJzHTcZaiqup3WwoiEl6JJtoGDvsU-VknJatXZ2VfoIgDfc5OmzZBGDsFOjA3tXpMw1JpeRIQs_7aDrxsliO4oXePRvTPxdyDh_DWu8w4qwcCb8PsQQGiuH2K75wTy8?purpose=inline)
+
+[Artos Academy — Ministry Forum](https://images.openai.com/static-rsc-4/jm1GJDys-mpgMyv_ANJjEF3FvyG1ZmCViXuqcVPDLIubcWuvSc9tYrErXdWtQPDMXV3TG-830a0OQKNSLGi0Tx6uXwZUx2tfTZj7WmgjjpQ0RDJhiKMT6U9MWHXhUbHuw6onwXnpszg3DocSHtmhGlH4XzNPpq25PcsMAnQTtOg?purpose=inline)
+
+10
+
+| Page            | Main function                                           |
+| --------------- | ------------------------------------------------------- |
+| Home            | Introduce the Sunday School and platform.               |
+| About           | Explain mission, vision, and Sunday School information. |
+| Courses         | Browse public courses.                                  |
+| Course Details  | Show course description and learning objectives.        |
+| Mezmur Library  | Browse published audio.                                 |
+| Mezmur Details  | View metadata and play audio.                           |
+| Announcements   | View public announcements.                              |
+| Events          | View upcoming events.                                   |
+| Contact         | Contact information and message form.                   |
+| FAQ             | Frequently asked questions.                             |
+| Register        | Student registration.                                   |
+| Login           | User authentication.                                    |
+| Forgot Password | Password recovery.                                      |
+
+## 6.2 Student portal
+
+[Academic - Dashboard by Barly Design for Uxerflow on Dribbble](https://images.openai.com/static-rsc-4/uS_6CB9t0TS8j2Z2vxADlJJDCcBa-4KA0RomKDvb7IWIWpZ7g5YRzcC3tXhCw2tXJee3jdYKB28m50V1W4k3I8xCHAga11fvcDXWpGwO6rVw6qbJzJlKkPRE3BhjSJpdR18ul7eE_15Wt8f36GVD7QQhiArGS-RPu81KE-2I2z0?purpose=inline)
+
+[Online learning platform - video courses by Piotr Kosmala on Dribbble](https://images.openai.com/static-rsc-4/9AjwCAqskMUkQMUXSlJlAW0kiG-OYEem30iyghK2FfraT3EwaWJW7LfHi79aJdOu9tMGrT5m3Ys5LWPG1harZiACKss0CnLJfoflr8lHWLF4-xyNmS-VwbWCwTQ1NxMtQuxMlOMMdFlhmKS5ycXGbGA6FZfIpx8nq5b2IzeP0DU?purpose=inline)
+
+[Online Examination Dashboard Design by Sohail Karim on Dribbble](https://images.openai.com/static-rsc-4/PAszpoaRee2s_pY5vOvLEPoBcC9xu5dvbec74-TTaKM-p_JJAkVKNFNHdtI5VyICwXaYQZXOE-sLCnHdtQqLtFDCleOHTjugmigEplTdiNT_kxkZFVPkqxtHuxBHQioq8Eyb8BO-8NvjUG_MMUfbeP5_VFAKXK3mRxqENcN7-eE?purpose=inline)
+
+12
+
+| Page              | Main function                         |
+| ----------------- | ------------------------------------- |
+| Student Dashboard | Summary of learning activities.       |
+| My Courses        | Enrolled courses.                     |
+| Course Details    | Modules and course progress.          |
+| Lesson Viewer     | Learn from text, video, or documents. |
+| Quiz              | Take quizzes.                         |
+| Exam              | Complete exams.                       |
+| Exam Result       | View released results.                |
+| Grades            | View grades.                          |
+| Learning Progress | Track course and lesson completion.   |
+| Attendance        | View attendance.                      |
+| Mezmur Library    | Browse and play audio.                |
+| Saved Mezmurs     | Favorites.                            |
+| Notifications     | View messages.                        |
+| Profile           | Manage profile.                       |
+| Settings          | Personal settings.                    |
+
+## 6.3 Teacher portal
+
+| Page              | Main function                   |
+| ----------------- | ------------------------------- |
+| Teacher Dashboard | Overview of assigned classes.   |
+| Assigned Courses  | Manage assigned courses.        |
+| Student List      | View authorized students.       |
+| Attendance        | Record attendance.              |
+| Lesson Management | Manage permitted lessons.       |
+| Quiz Management   | Create quizzes.                 |
+| Exam Management   | Create exams.                   |
+| Grading           | Grade submissions.              |
+| Student Progress  | View student learning progress. |
+| Reports           | Class reports.                  |
+| Notifications     | View notifications.             |
+| Profile           | Manage teacher profile.         |
+
+## 6.4 System Administrator portal
+
+| Page                    | Main function                     |
+| ----------------------- | --------------------------------- |
+| Admin Dashboard         | Platform overview.                |
+| User Management         | Manage all user accounts.         |
+| Pending Registrations   | Approve/reject registrations.     |
+| Role Management         | Manage roles.                     |
+| Permission Management   | Manage access rights.             |
+| Teacher Management      | Manage teachers.                  |
+| Course Admin Management | Manage course admins.             |
+| Mezmur Admin Management | Manage Mezmur admins.             |
+| Course Overview         | View platform courses.            |
+| Announcements           | Manage announcements.             |
+| Reports & Analytics     | Platform reporting.               |
+| Audit Logs              | Review administrative activities. |
+| System Settings         | Configure platform.               |
+| Profile & Security      | Admin account settings.           |
+
+## 6.5 Course Administrator portal
+
+| Page                   | Main function                        |
+| ---------------------- | ------------------------------------ |
+| Course Admin Dashboard | Course statistics.                   |
+| Course List            | Manage authorized courses.           |
+| Create Course          | Create new course.                   |
+| Edit Course            | Update course information.           |
+| Course Details         | Manage course structure.             |
+| Modules & Chapters     | Organize learning content.           |
+| Lessons                | Create and edit lessons.             |
+| Upload Media           | Upload videos and documents.         |
+| Quiz Builder           | Create quiz questions.               |
+| Exam Builder           | Create exams.                        |
+| Enrollments            | Manage authorized enrollments.       |
+| Grades                 | View/manage grades where authorized. |
+| Progress Reports       | View learning progress.              |
+
+## 6.6 Mezmur Administrator portal
+
+| Page               | Main function              |
+| ------------------ | -------------------------- |
+| Mezmur Dashboard   | Audio statistics.          |
+| Mezmur List        | View and manage audio.     |
+| Add Mezmur         | Upload new audio.          |
+| Edit Mezmur        | Update metadata.           |
+| Audio Upload       | Upload and validate audio. |
+| Categories         | Manage categories.         |
+| Playlists          | Organize audio.            |
+| Search & Filters   | Find Mezmurs.              |
+| Publish Management | Publish/unpublish content. |
+| Reports            | View audio statistics.     |
+
+# 7. Main user workflows
+
+## 7.1 Student registration and approval
+
+\#chatgpt-mermaid-\_r_2al\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_2al\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_2al\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_2al\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_2al\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2al\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_2al\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_2al\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_2al\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_2al\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_2al\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_2al\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2al\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2al\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_2al\_ p{margin:0;}#chatgpt-mermaid-\_r_2al\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2al\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2al\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2al\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_2al\_ .label text,#chatgpt-mermaid-\_r_2al\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2al\_ .node rect,#chatgpt-mermaid-\_r_2al\_ .node circle,#chatgpt-mermaid-\_r_2al\_ .node ellipse,#chatgpt-mermaid-\_r_2al\_ .node polygon,#chatgpt-mermaid-\_r_2al\_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_2al\_ .rough-node .label text,#chatgpt-mermaid-\_r_2al\_ .node .label text,#chatgpt-mermaid-\_r_2al\_ .image-shape .label,#chatgpt-mermaid-\_r_2al\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_2al\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_2al\_ .rough-node .label,#chatgpt-mermaid-\_r_2al\_ .node .label,#chatgpt-mermaid-\_r_2al\_ .image-shape .label,#chatgpt-mermaid-\_r_2al\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_2al\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_2al\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2al\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2al\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_2al\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_2al\_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_2al\_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_2al\_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_2al\_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-\_r_2al\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_2al\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2al\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2al\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_2al\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2al\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_2al\_ .icon-shape,#chatgpt-mermaid-\_r_2al\_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_2al\_ .icon-shape p,#chatgpt-mermaid-\_r_2al\_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-\_r_2al\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_2al\_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_2al\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_2al\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_2al\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_2al\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_2al\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_2al\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_2al\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2al\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_2al\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_2al\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_2al\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2al\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_2al\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_2al\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2al\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_2al\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_2al\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2al\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_2al\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2al\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_2al\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_2al\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_2al\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_2al\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_2al\_ .node rect,#chatgpt-mermaid-\_r_2al\_ .node circle,#chatgpt-mermaid-\_r_2al\_ .node ellipse,#chatgpt-mermaid-\_r_2al\_ .node polygon,#chatgpt-mermaid-\_r_2al\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_2al\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_2al\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_2al\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_2al\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2al\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Visitor opens websiteRegisterValidate registrationCreate pending studentaccountNotify System AdminAdmin decisionActivate studentReject registrationStudent loginStudent dashboardNotify applicantApproveReject
+
+## 7.2 Student learning workflow
+
+\#chatgpt-mermaid-\_r_2as\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_2as\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_2as\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_2as\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_2as\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2as\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_2as\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_2as\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_2as\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_2as\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_2as\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_2as\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2as\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2as\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_2as\_ p{margin:0;}#chatgpt-mermaid-\_r_2as\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2as\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2as\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2as\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_2as\_ .label text,#chatgpt-mermaid-\_r_2as\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2as\_ .node rect,#chatgpt-mermaid-\_r_2as\_ .node circle,#chatgpt-mermaid-\_r_2as\_ .node ellipse,#chatgpt-mermaid-\_r_2as\_ .node polygon,#chatgpt-mermaid-\_r_2as\_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_2as\_ .rough-node .label text,#chatgpt-mermaid-\_r_2as\_ .node .label text,#chatgpt-mermaid-\_r_2as\_ .image-shape .label,#chatgpt-mermaid-\_r_2as\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_2as\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_2as\_ .rough-node .label,#chatgpt-mermaid-\_r_2as\_ .node .label,#chatgpt-mermaid-\_r_2as\_ .image-shape .label,#chatgpt-mermaid-\_r_2as\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_2as\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_2as\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2as\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2as\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_2as\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_2as\_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_2as\_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_2as\_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_2as\_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-\_r_2as\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_2as\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2as\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2as\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_2as\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2as\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_2as\_ .icon-shape,#chatgpt-mermaid-\_r_2as\_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_2as\_ .icon-shape p,#chatgpt-mermaid-\_r_2as\_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-\_r_2as\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_2as\_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_2as\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_2as\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_2as\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_2as\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_2as\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_2as\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_2as\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2as\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_2as\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_2as\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_2as\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2as\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_2as\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_2as\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2as\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_2as\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_2as\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2as\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_2as\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2as\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_2as\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_2as\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_2as\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_2as\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_2as\_ .node rect,#chatgpt-mermaid-\_r_2as\_ .node circle,#chatgpt-mermaid-\_r_2as\_ .node ellipse,#chatgpt-mermaid-\_r_2as\_ .node polygon,#chatgpt-mermaid-\_r_2as\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_2as\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_2as\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_2as\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_2as\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2as\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Student loginStudent dashboardMy coursesSelect courseSelect module and lessonStudy video, text, or documentMark lesson completeQuiz or exam available?Take assessmentContinue learningSubmit answersGrade assessmentView released resultUpdate learning progressYesNo
+
+## 7.3 Course creation workflow
+
+\#chatgpt-mermaid-\_r_2b3\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_2b3\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_2b3\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_2b3\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_2b3\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2b3\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_2b3\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_2b3\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_2b3\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_2b3\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_2b3\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_2b3\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2b3\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2b3\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_2b3\_ p{margin:0;}#chatgpt-mermaid-\_r_2b3\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2b3\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2b3\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2b3\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_2b3\_ .label text,#chatgpt-mermaid-\_r_2b3\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2b3\_ .node rect,#chatgpt-mermaid-\_r_2b3\_ .node circle,#chatgpt-mermaid-\_r_2b3\_ .node ellipse,#chatgpt-mermaid-\_r_2b3\_ .node polygon,#chatgpt-mermaid-\_r_2b3\_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_2b3\_ .rough-node .label text,#chatgpt-mermaid-\_r_2b3\_ .node .label text,#chatgpt-mermaid-\_r_2b3\_ .image-shape .label,#chatgpt-mermaid-\_r_2b3\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_2b3\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_2b3\_ .rough-node .label,#chatgpt-mermaid-\_r_2b3\_ .node .label,#chatgpt-mermaid-\_r_2b3\_ .image-shape .label,#chatgpt-mermaid-\_r_2b3\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_2b3\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_2b3\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2b3\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2b3\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_2b3\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_2b3\_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_2b3\_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_2b3\_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_2b3\_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-\_r_2b3\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_2b3\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2b3\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2b3\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_2b3\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_2b3\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_2b3\_ .icon-shape,#chatgpt-mermaid-\_r_2b3\_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_2b3\_ .icon-shape p,#chatgpt-mermaid-\_r_2b3\_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-\_r_2b3\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_2b3\_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_2b3\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_2b3\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_2b3\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_2b3\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_2b3\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_2b3\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_2b3\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2b3\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_2b3\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_2b3\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_2b3\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2b3\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_2b3\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_2b3\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2b3\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_2b3\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_2b3\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2b3\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_2b3\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_2b3\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_2b3\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_2b3\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_2b3\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_2b3\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_2b3\_ .node rect,#chatgpt-mermaid-\_r_2b3\_ .node circle,#chatgpt-mermaid-\_r_2b3\_ .node ellipse,#chatgpt-mermaid-\_r_2b3\_ .node polygon,#chatgpt-mermaid-\_r_2b3\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_2b3\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_2b3\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_2b3\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_2b3\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_2b3\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Course Admin loginCourse dashboardCreate courseAdd description and coverCreate modulesAdd chapters and lessonsUpload mediaCreate quizzes and examsReview coursePublish?Published courseSave draftYesNo
+
+## 7.4 Attendance workflow
+
+1. Teacher logs in.
+2. Teacher opens assigned class.
+3. Teacher selects date or session.
+4. Teacher views the student list.
+5. Teacher marks attendance.
+6. Teacher saves attendance.
+7. Students can view their own attendance.
+8. Authorized administrators can generate reports.
+
+## 7.5 Mezmur workflow
+
+1. Mezmur administrator logs in.
+2. Opens Mezmur management.
+3. Uploads audio.
+4. Adds title, description, category, language, and cover image.
+5. Validates the uploaded file.
+6. Saves as draft.
+7. Publishes audio.
+8. Students and public visitors can access published audio according to visibility rules.
+
+# 8. Database entities and relationships
+
+This is a proposed logical data model. The existing Prisma schema must be inspected before deciding whether these entities are new or already implemented.
+
+## 8.1 Identity and access
+
+| Entity              | Important fields                                 |
+| ------------------- | ------------------------------------------------ |
+| User                | id, name, email, passwordHash, status, createdAt |
+| Role                | id, name                                         |
+| Permission          | id, name, resource, action                       |
+| UserRole            | userId, roleId                                   |
+| RolePermission      | roleId, permissionId                             |
+| StudentProfile      | userId, studentNumber, classId                   |
+| TeacherProfile      | userId, teacherNumber                            |
+| RegistrationRequest | userId, status, reviewedBy, reviewedAt           |
+
+## 8.2 Learning
+
+| Entity            | Important fields                             |
+| ----------------- | -------------------------------------------- |
+| Course            | id, title, description, status, createdBy    |
+| CourseAssignment  | courseId, adminUserId                        |
+| CourseTeacher     | courseId, teacherId                          |
+| Module            | id, courseId, title, order                   |
+| Chapter           | id, moduleId, title, order                   |
+| Lesson            | id, chapterId, title, contentType, mediaUrl  |
+| Enrollment        | studentId, courseId, status                  |
+| LessonProgress    | studentId, lessonId, completedAt             |
+| Quiz              | id, courseId, title                          |
+| Question          | id, quizId, type, text                       |
+| QuestionOption    | questionId, text, isCorrect                  |
+| Exam              | id, courseId, title, timeLimit, attemptLimit |
+| ExamAttempt       | studentId, examId, startedAt, submittedAt    |
+| StudentAnswer     | attemptId, questionId, answer                |
+| Grade             | studentId, assessmentId, score               |
+| AttendanceSession | courseId, teacherId, date                    |
+| AttendanceRecord  | sessionId, studentId, status                 |
+
+## 8.3 Mezmur and communications
+
+| Entity                   | Important fields                         |
+| ------------------------ | ---------------------------------------- |
+| Mezmur                   | id, title, description, audioUrl, status |
+| MezmurCategory           | id, name                                 |
+| MezmurCategoryAssignment | mezmurId, categoryId                     |
+| Playlist                 | id, title, createdBy                     |
+| PlaylistItem             | playlistId, mezmurId, order              |
+| SavedMezmur              | studentId, mezmurId                      |
+| Announcement             | id, title, body, audience, status        |
+| Notification             | id, userId, title, body, readAt          |
+| AuditLog                 | id, actorId, action, resource, createdAt |
+
+## 8.4 Relationship overview
+
+Database design rules:
+
+- Use UUID or the existing project's ID strategy consistently.
+- Use foreign keys for relationships.
+- Add unique constraints where needed, for example student enrollment per course.
+- Add indexes for frequently queried fields.
+- Use timestamps for important records.
+- Use soft deletion only where audit or recovery needs justify it.
+- Keep large media files in object storage, not directly in PostgreSQL.
+
+# 9. System architecture
+
+## 9.1 Recommended architecture
+
+For the initial release, use a modular monolith rather than microservices. It is easier to develop, test, deploy, and maintain as a student project while still allowing growth.
+
+## 9.2 Proposed technology stack
+
+Proposal — verify against existing repo
+
+| Layer             | Recommended technology                                         | Reason                             |
+| ----------------- | -------------------------------------------------------------- | ---------------------------------- |
+| Frontend          | React / Next.js + TypeScript                                   | Modern web UI, reusable components |
+| UI styling        | Tailwind CSS                                                   | Responsive styling                 |
+| Forms             | React Hook Form + Zod                                          | Validation                         |
+| Backend           | Existing API framework; Node.js/Express if appropriate         | API/business logic                 |
+| Database          | PostgreSQL                                                     | Relational data                    |
+| ORM               | Prisma                                                         | Database models and migrations     |
+| Authentication    | Existing secure auth implementation or a suitable auth library | Session management                 |
+| File storage      | S3-compatible object storage                                   | Audio/video/documents              |
+| API documentation | OpenAPI / Swagger                                              | API testing and documentation      |
+| Testing           | Vitest/Jest, API tests, Playwright                             | Unit, integration, E2E             |
+| Version control   | Git + GitHub                                                   | Source control                     |
+| Local services    | Docker Compose                                                 | Consistent development             |
+| Frontend hosting  | Vercel or equivalent                                           | Frontend deployment                |
+| API hosting       | Render or equivalent                                           | Backend deployment                 |
+| Database hosting  | Managed PostgreSQL                                             | Production persistence             |
+
+Do not change frameworks until the repository inspection confirms the existing stack and the reason for a change.
+
+# 10. API endpoint plan
+
+Proposed REST API using `/api/v1`. Endpoint names must be reconciled with existing routes during repository inspection.
+
+## 10.1 Authentication
+
+| Method | Endpoint                       | Purpose                |
+| ------ | ------------------------------ | ---------------------- |
+| POST   | `/api/v1/auth/register`        | Student registration   |
+| POST   | `/api/v1/auth/login`           | Login                  |
+| POST   | `/api/v1/auth/logout`          | Logout                 |
+| GET    | `/api/v1/auth/me`              | Current user           |
+| POST   | `/api/v1/auth/forgot-password` | Request password reset |
+| POST   | `/api/v1/auth/reset-password`  | Reset password         |
+
+## 10.2 Users and registrations
+
+| Method | Endpoint                            | Purpose               |
+| ------ | ----------------------------------- | --------------------- |
+| GET    | `/api/v1/users`                     | Admin user listing    |
+| GET    | `/api/v1/users/:id`                 | User details          |
+| PATCH  | `/api/v1/users/:id`                 | Update user           |
+| PATCH  | `/api/v1/users/:id/status`          | Change account status |
+| GET    | `/api/v1/registrations/pending`     | Pending registrations |
+| POST   | `/api/v1/registrations/:id/approve` | Approve registration  |
+| POST   | `/api/v1/registrations/:id/reject`  | Reject registration   |
+| GET    | `/api/v1/roles`                     | List roles            |
+| PUT    | `/api/v1/users/:id/roles`           | Assign roles          |
+
+## 10.3 Courses and lessons
+
+| Method | Endpoint                       | Purpose               |
+| ------ | ------------------------------ | --------------------- |
+| GET    | `/api/v1/courses`              | Browse courses        |
+| POST   | `/api/v1/courses`              | Create course         |
+| GET    | `/api/v1/courses/:id`          | Course details        |
+| PATCH  | `/api/v1/courses/:id`          | Edit course           |
+| DELETE | `/api/v1/courses/:id`          | Delete/archive course |
+| POST   | `/api/v1/courses/:id/publish`  | Publish course        |
+| POST   | `/api/v1/courses/:id/modules`  | Add module            |
+| POST   | `/api/v1/modules/:id/chapters` | Add chapter           |
+| POST   | `/api/v1/chapters/:id/lessons` | Add lesson            |
+| PATCH  | `/api/v1/lessons/:id`          | Edit lesson           |
+| POST   | `/api/v1/lessons/:id/complete` | Complete lesson       |
+
+## 10.4 Enrollments, quizzes, exams, grades
+
+| Method | Endpoint                      | Purpose              |
+| ------ | ----------------------------- | -------------------- |
+| GET    | `/api/v1/enrollments`         | List enrollments     |
+| POST   | `/api/v1/enrollments`         | Enroll student       |
+| GET    | `/api/v1/quizzes/:id`         | Quiz details         |
+| POST   | `/api/v1/quizzes`             | Create quiz          |
+| POST   | `/api/v1/exams`               | Create exam          |
+| POST   | `/api/v1/exams/:id/attempts`  | Start exam           |
+| POST   | `/api/v1/attempts/:id/submit` | Submit exam          |
+| GET    | `/api/v1/attempts/:id/result` | View released result |
+| GET    | `/api/v1/grades`              | View grades          |
+
+## 10.5 Attendance
+
+| Method | Endpoint                                  | Purpose              |
+| ------ | ----------------------------------------- | -------------------- |
+| POST   | `/api/v1/attendance/sessions`             | Create session       |
+| GET    | `/api/v1/attendance/sessions`             | List sessions        |
+| POST   | `/api/v1/attendance/sessions/:id/records` | Save attendance      |
+| GET    | `/api/v1/attendance/my`                   | Student's attendance |
+| GET    | `/api/v1/attendance/reports`              | Attendance reports   |
+
+## 10.6 Mezmur
+
+| Method | Endpoint                      | Purpose        |
+| ------ | ----------------------------- | -------------- |
+| GET    | `/api/v1/mezmurs`             | Browse Mezmurs |
+| POST   | `/api/v1/mezmurs`             | Create Mezmur  |
+| GET    | `/api/v1/mezmurs/:id`         | Mezmur details |
+| PATCH  | `/api/v1/mezmurs/:id`         | Edit metadata  |
+| POST   | `/api/v1/mezmurs/:id/publish` | Publish        |
+| POST   | `/api/v1/mezmurs/upload`      | Upload audio   |
+| GET    | `/api/v1/mezmur-categories`   | Categories     |
+| GET    | `/api/v1/mezmur-playlists`    | Playlists      |
+| POST   | `/api/v1/mezmurs/:id/save`    | Save favorite  |
+
+## 10.7 Notifications, announcements, reports
+
+| Method | Endpoint                         | Purpose              |
+| ------ | -------------------------------- | -------------------- |
+| GET    | `/api/v1/notifications`          | User notifications   |
+| PATCH  | `/api/v1/notifications/:id/read` | Mark as read         |
+| GET    | `/api/v1/announcements`          | Browse announcements |
+| POST   | `/api/v1/announcements`          | Create announcement  |
+| GET    | `/api/v1/reports/dashboard`      | Dashboard statistics |
+| GET    | `/api/v1/reports/courses`        | Course reports       |
+| GET    | `/api/v1/reports/attendance`     | Attendance reports   |
+| GET    | `/api/v1/reports/grades`         | Grade reports        |
+
+# 11. Security requirements
+
+Security is one of the most important parts of this project.
+
+## Authentication
+
+- Use secure password hashing.
+- Use secure sessions or properly managed tokens.
+- Configure cookie flags correctly if using cookies.
+- Implement login rate limiting.
+- Support password recovery securely.
+- Do not expose sensitive user data in API responses.
+
+## Authorization
+
+- Enforce role and permission checks on the backend.
+- Prevent students from viewing other students' data.
+- Prevent teachers from accessing unassigned classes.
+- Prevent Course Admins from managing unauthorized courses.
+- Prevent Mezmur Admins from managing unrelated system data.
+- Protect administrative routes and API endpoints.
+
+## Database
+
+- Validate inputs.
+- Use Prisma parameterized operations appropriately.
+- Restrict database privileges.
+- Use unique constraints and transactions where appropriate.
+- Keep production secrets out of source code.
+- Back up production data.
+
+## File upload security
+
+- Restrict file extensions and MIME types.
+- Enforce upload size limits.
+- Generate safe filenames.
+- Store files outside executable directories.
+- Validate upload authorization.
+- Use signed URLs or access-controlled storage for private files.
+
+## Exams
+
+- Do not expose correct answers before results are released.
+- Enforce attempt limits on the server.
+- Validate exam timing.
+- Prevent unauthorized attempt submission.
+- Keep answer records associated with the correct student.
+
+## Audit logs
+
+Record important activities such as:
+
+- Admin login.
+- Student approval or rejection.
+- Role assignment.
+- Course publication.
+- Exam grading changes.
+- User account status changes.
+- Sensitive settings updates.
+
+# 12. UI/UX design requirements
+
+## 12.1 Design system
+
+[Classroom Management designs, themes, templates and downloadable graphic elements on Dribbble](https://images.openai.com/static-rsc-4/IQMfuX_Pf9CGyOK54DXKhJN9emrRzMeWqwisrO6B3QiFE0aTlTcRGBifE1fT5nJTnUwfd84jOSd9-DSE72n451i0d_t1QOsHu1qZzqBIT0lLzmyM6EWYL-_AMjG5Vc9yxZRiiPMpmc2xoys9urtqo7HcgOlwYNw9E8tbcH-mt7w?purpose=inline)
+
+[Scholarship designs, themes, templates and downloadable graphic elements on Dribbble](https://images.openai.com/static-rsc-4/Yw8X_kI8-K-mO9El02pwQF8rFeMabayWb3qIFVn1Uf42fR9mbX3FwsagLzTcfCNvFGO_9uoIbvYmetJtaEcGOsf_muQYJcpH0-2CxIvfIqEdS8tR04G7zTNDJl1snOnQEjy4sFZoWy2pfhhv9kKZBMK0lS8elIO9FbXjfh9Pwgk?purpose=inline)
+
+[Education Dashboard Design :: Behance](https://images.openai.com/static-rsc-4/_wj2hq1wSia5UqpNezc0X6DnCP5a1nhS7BBlVuEiKHBHa1eWyoFaTv2-263i5JAh6gn7l9GEuWh3l6pE_Wl9Plq3staAj_AGeV6184l0Cb7hVFkio9Ch4I9hrqQz2sVav4STcxv1kerBDKhLwbf4QCI8EVe5UPPgAJHAlvqt8bo?purpose=inline)
+
+14
+
+| Design element   | Initial specification                           |
+| ---------------- | ----------------------------------------------- |
+| Primary color    | Navy `#101C32`                                  |
+| Accent color     | Gold `#C9A646`                                  |
+| Background       | Ivory `#F9F5EB`                                 |
+| Secondary accent | Church green `#386B55`                          |
+| Typography       | Inter + Noto Sans Ethiopic                      |
+| Desktop width    | 1440px design target                            |
+| Tablet width     | 768px design target                             |
+| Mobile width     | 390px design target                             |
+| Components       | Reusable, consistent variants                   |
+| Navigation       | Sidebar on dashboards, responsive mobile menu   |
+| Forms            | Clear labels, validation, error messages        |
+| Tables           | Search, filter, pagination, responsive behavior |
+
+## 12.2 Required page states
+
+Every relevant page should have:
+
+- Loading state.
+- Empty state.
+- Success state.
+- Error state.
+- Permission-denied state.
+- Confirmation state.
+
+For example, the Pending Registrations page should have:
+
+- Pending users list.
+- Search and filter.
+- Approve button.
+- Reject button.
+- Confirmation modal.
+- Success notification.
+- Empty state when there are no pending users.
+
+## 12.3 Localization
+
+The design must account for:
+
+- English.
+- Amharic.
+- Afaan Oromoo planned.
+
+Requirements:
+
+- Use translation keys instead of hardcoded interface text.
+- Support Ethiopic characters.
+- Use a suitable Ethiopic font.
+- Allow text expansion.
+- Ensure buttons and navigation fit translated content.
+- Consider right-to-left readiness only if future languages require it.
+
+# 13. Testing strategy
+
+## 13.1 Testing levels
+
+| Test type              | What it verifies                                 |
+| ---------------------- | ------------------------------------------------ |
+| Unit testing           | Individual functions and components.             |
+| Integration testing    | API, database, and module interaction.           |
+| API testing            | Endpoints and response behavior.                 |
+| Authentication testing | Login, logout, session behavior.                 |
+| Authorization testing  | Role and data access boundaries.                 |
+| UI testing             | Forms, components, and interactions.             |
+| End-to-end testing     | Complete user workflows.                         |
+| Responsive testing     | Desktop, tablet, and mobile.                     |
+| Security testing       | Access control, input validation, upload safety. |
+| Deployment testing     | Production URLs, configuration, and persistence. |
+
+## 13.2 Minimum acceptance test cases
+
+| Test ID | Test case                               | Expected result                                        |
+| ------- | --------------------------------------- | ------------------------------------------------------ |
+| TC-001  | Student submits registration            | Registration enters pending status.                    |
+| TC-002  | Admin approves student                  | Student account becomes active.                        |
+| TC-003  | Pending student logs in                 | Login is denied or approval-pending message shown.     |
+| TC-004  | Student opens admin dashboard           | Access denied.                                         |
+| TC-005  | Course admin creates course             | Course is saved.                                       |
+| TC-006  | Course admin publishes course           | Course becomes visible according to publication rules. |
+| TC-007  | Student completes lesson                | Progress is saved.                                     |
+| TC-008  | Student submits quiz                    | Attempt is stored and graded according to rules.       |
+| TC-009  | Teacher records attendance              | Attendance records persist.                            |
+| TC-010  | Mezmur admin uploads audio              | Audio is stored and metadata is saved.                 |
+| TC-011  | Public user plays published Mezmur      | Playback works.                                        |
+| TC-012  | Student views another student's grade   | Access denied.                                         |
+| TC-013  | User opens protected route after logout | Redirect or access denial.                             |
+| TC-014  | Invalid upload submitted                | Upload is rejected safely.                             |
+| TC-015  | Production deployment tested            | Main workflows function against production services.   |
+
+# 14. Deployment architecture
+
+## 14.1 Proposed deployment
+
+## 14.2 Development environment
+
+- VS Code
+- Node.js
+- npm
+- Docker Desktop
+- PostgreSQL
+- Prisma
+- Git
+- GitHub
+- Local frontend and backend
+- Local development media storage
+
+## 14.3 Production environment
+
+- Frontend hosting: Vercel or equivalent.
+- API hosting: Render or equivalent.
+- Database: managed PostgreSQL.
+- Media storage: S3-compatible object storage.
+- Domain: custom domain.
+- HTTPS: enabled.
+- Secrets: managed through hosting environment settings.
+- Backups: scheduled database backups.
+- Monitoring: error logging and health checks.
+
+# 15. Development roadmap
+
+This roadmap is the proposed execution plan. Actual files affected will be listed only after repository inspection.
+
+Milestone 0 — Repository audit
+
+Goal: Understand the existing project before changing code.
+
+Files/modules affected: None initially; inspection only.
+
+Tasks:
+
+- Inspect repository tree.
+- Inspect `package.json` files.
+- Inspect frontend and backend structure.
+- Inspect Prisma schema.
+- Inspect environment configuration.
+- Identify current dependencies and modules.
+- Identify incomplete features and errors.
+
+Expected result: Accurate repository architecture report.
+
+Testing checklist:
+
+- Existing application startup commands identified.
+- Existing database connection configuration reviewed.
+- Existing modules and routes inventoried.
+
+Definition of completion: A verified repository audit with no files modified.
+
+Milestone 1 — Requirements and design approval
+
+Goal: Finalize the SRS and Figma designs.
+
+Files/modules affected: Planning documents and Figma design file.
+
+Tasks:
+
+- Finalize requirements.
+- Confirm roles and permissions.
+- Confirm page inventory.
+- Approve workflows.
+- Approve design system.
+
+Expected result: Approved SRS and UI/UX designs.
+
+Testing checklist:
+
+- All required pages are designed.
+- All major workflows are prototyped.
+- Responsive designs are prepared.
+
+Definition of completion: You approve the requirements and design.
+
+Milestone 2 — Environment and database
+
+Goal: Ensure the project can run reliably.
+
+Files/modules affected: Environment files, package scripts, Prisma configuration, database schema, Docker configuration as needed.
+
+Tasks:
+
+- Fix database configuration.
+- Verify PostgreSQL connectivity.
+- Validate Prisma schema.
+- Generate Prisma Client.
+- Safely apply migrations.
+- Prepare seed data.
+
+Expected result: Working development database.
+
+Testing checklist:
+
+- PostgreSQL connects.
+- Prisma validates.
+- Migration succeeds.
+- Seed data can be loaded safely.
+
+Definition of completion: Database setup is reliable.
+
+Milestone 3 — Shared frontend and public website
+
+Goal: Implement the design system and public pages.
+
+Files/modules affected: Frontend components, layouts, styles, routes, public pages.
+
+Tasks:
+
+- Build shared components.
+- Build responsive layouts.
+- Build public pages.
+- Build registration and login UI.
+
+Expected result: Responsive public website.
+
+Testing checklist:
+
+- Navigation works.
+- Forms validate.
+- Pages render correctly on desktop and mobile.
+
+Definition of completion: Public pages match the approved design and function.
+
+Milestone 4 — Authentication and access control
+
+Goal: Implement secure identity and permissions.
+
+Files/modules affected: Auth modules, user models, middleware, protected routes, registration approval.
+
+Tasks:
+
+- Implement login/logout.
+- Implement registration.
+- Implement approval workflow.
+- Implement role-based authorization.
+- Protect frontend and backend routes.
+
+Expected result: Secure role-based platform access.
+
+Testing checklist:
+
+- Pending users cannot access protected learning areas.
+- Students cannot access admin APIs.
+- Unauthorized requests are rejected.
+
+Definition of completion: Authentication and authorization tests pass.
+
+Milestone 5 — Student portal
+
+Goal: Implement the learning experience.
+
+Files/modules affected: Student pages, course services, lesson services, progress and assessment modules.
+
+Tasks:
+
+- Build student dashboard.
+- Implement course browsing and enrollment.
+- Implement lessons.
+- Implement quizzes and exams.
+- Implement grades and progress.
+- Implement attendance view.
+
+Expected result: Students can complete the learning workflow.
+
+Testing checklist:
+
+- Student sees authorized courses.
+- Lesson progress persists.
+- Exam attempts are stored.
+- Grades are shown correctly.
+
+Definition of completion: Student workflow works end-to-end.
+
+Milestone 6 — Teacher portal
+
+Goal: Implement teacher operations.
+
+Files/modules affected: Teacher pages, attendance, grading, course assignment services.
+
+Tasks:
+
+- Build teacher dashboard.
+- Implement assigned courses and student list.
+- Implement attendance.
+- Implement grading.
+- Implement reports.
+
+Expected result: Teachers can manage authorized classes.
+
+Testing checklist:
+
+- Teacher access restrictions verified.
+- Attendance persists.
+- Grades persist.
+
+Definition of completion: Teacher workflows pass tests.
+
+Milestone 7 — System Administrator
+
+Goal: Implement platform-wide management.
+
+Files/modules affected: Admin pages, user services, permissions, reports, settings, audit logs.
+
+Tasks:
+
+- Implement user management.
+- Implement registration approvals.
+- Implement role management.
+- Implement admin settings.
+- Implement reporting.
+
+Expected result: System admin can manage the platform.
+
+Testing checklist:
+
+- User management functions.
+- Role changes are enforced.
+- Audit logs are recorded.
+
+Definition of completion: Admin workflows pass tests.
+
+Milestone 8 — Course Administrator
+
+Goal: Implement course creation and content management.
+
+Files/modules affected: Course admin pages, course/module/chapter/lesson services, media upload.
+
+Tasks:
+
+- Implement course CRUD.
+- Implement modules and chapters.
+- Implement lessons.
+- Implement media uploads.
+- Implement publishing.
+- Implement quiz/exam builders.
+
+Expected result: Course admins can manage assigned courses.
+
+Testing checklist:
+
+- Course CRUD works.
+- Media upload works.
+- Publication status is enforced.
+
+Definition of completion: Course workflows pass tests.
+
+Milestone 9 — Mezmur Administrator
+
+Goal: Implement the audio library.
+
+Files/modules affected: Mezmur pages, metadata models, audio storage services.
+
+Tasks:
+
+- Implement Mezmur CRUD.
+- Implement audio uploads.
+- Implement categories.
+- Implement playlists.
+- Implement search and publishing.
+
+Expected result: Functional audio library.
+
+Testing checklist:
+
+- Audio upload and playback work.
+- Metadata persists.
+- Access permissions are enforced.
+
+Definition of completion: Mezmur workflows pass tests.
+
+Milestone 10 — Integration and QA
+
+Goal: Verify the whole system.
+
+Files/modules affected: All modules where defects are found.
+
+Tasks:
+
+- Integrate frontend and backend.
+- Remove placeholder functionality.
+- Run unit, integration, and end-to-end tests.
+- Fix bugs.
+- Review security and responsiveness.
+
+Expected result: Stable application.
+
+Testing checklist:
+
+- Main workflows pass.
+- No critical authorization issues.
+- Database persistence verified.
+
+Definition of completion: Critical and high-priority issues are resolved.
+
+Milestone 11 — Production deployment
+
+Goal: Deploy the platform online.
+
+Files/modules affected: Deployment configuration, environment documentation, production scripts.
+
+Tasks:
+
+- Configure hosting.
+- Configure production database.
+- Configure storage.
+- Configure domain and HTTPS.
+- Run migrations.
+- Configure backups and monitoring.
+
+Expected result: Live production platform.
+
+Testing checklist:
+
+- Live frontend loads.
+- API is reachable.
+- Authentication works.
+- Main user workflows work.
+- Production data persists.
+
+Definition of completion: The live application is verified.
+
+## 16. Final deliverables
+
+The project should eventually contain:
+
+- Approved Software Requirements Specification.
+- Repository audit report.
+- Approved Figma design system.
+- Complete responsive Figma pages.
+- Clickable prototype.
+- Working frontend.
+- Working backend API.
+- PostgreSQL database and Prisma schema.
+- Authentication and role-based access control.
+- Student learning portal.
+- Teacher portal.
+- System admin portal.
+- Course admin portal.
+- Mezmur admin portal.
+- Automated tests.
+- API documentation.
+- Deployment documentation.
+- Production website.
+
+## 17. Current status
+
+Requirements analysis
+
+Draft prepared
+
+Repository inspection
+
+Pending actual files
+
+Figma design approval
+
+Not confirmed
+
+Implementation
+
+Not started
+
+Deployment
+
+Not started
+
+## Next step: Repository audit
+
+To fulfill your prompt's requirement to inspect the existing project, upload the project ZIP file here. Ideally exclude `node_modules`, `.next`, build folders, and real `.env` secrets.
+
+Then I can analyze the actual:
+
+- Project structure
+- Frontend and backend stack
+- Dependencies
+- Prisma schema
+- Existing database models
+- API routes
+- Authentication
+- Current implementation
+- Missing features
+- Errors and configuration
+
+I will produce the repository-specific architecture report and adjusted milestone plan before writing any code.

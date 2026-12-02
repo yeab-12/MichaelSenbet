@@ -1,0 +1,77 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny — all authoritative writes go through server Admin SDK)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Health check document (read-only)
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+    }
+
+    // Public read-only catalog & public verification metadata (server writes only)
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId) && resource.data.isPublished == true;
+      allow list: if resource.data.isPublished == true;
+    }
+
+    match /mezmurs/{mezmurId} {
+      allow get: if isValidId(mezmurId) && resource.data.isPublished == true;
+      allow list: if resource.data.isPublished == true;
+    }
+
+    match /mezmurCategories/{categoryId} {
+      allow get, list: if true;
+    }
+
+    match /announcements/{announcementId} {
+      allow get, list: if true;
+    }
+
+    match /events/{eventId} {
+      allow get, list: if resource.data.isPublic == true;
+    }
+
+    match /certificateTemplates/{templateId} {
+      allow get, list: if true;
+    }
+
+    match /issuedCertificates/{certId} {
+      // Single-doc verification lookup allowed publicly; client writes/deletes strictly denied
+      allow get: if isValidId(certId);
+    }
+
+    // Strictly server-written sensitive collections (Admin SDK bypasses rules; zero direct client access)
+    match /users/{id} { allow read, write: if false; }
+    match /sessions/{id} { allow read, write: if false; }
+    match /passwordResets/{id} { allow read, write: if false; }
+    match /auditLogs/{id} { allow read, write: if false; }
+    match /assessmentKeys/{id} { allow read, write: if false; }
+    match /examAttempts/{id} { allow read, write: if false; }
+    match /attendanceSessions/{id} { allow read, write: if false; }
+    match /attendanceExcuses/{id} { allow read, write: if false; }
+    match /enrollments/{id} { allow read, write: if false; }
+    match /aiUsageLogs/{id} { allow read, write: if false; }
+    match /aiConversations/{id} { allow read, write: if false; }
+    match /dataRequests/{id} { allow read, write: if false; }
+    match /contactMessages/{id} { allow read, write: if false; }
+    match /config/{id} { allow read, write: if false; }
+
+    // Authenticated read-only non-sensitive student achievements
+    match /studentAchievements/{awardId} {
+      allow get: if isValidId(awardId) && isSignedIn() && resource.data.studentId == request.auth.uid;
+    }
+  }
+}

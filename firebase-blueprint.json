@@ -1,0 +1,439 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile with roles and Sunday school details",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "baptismalName": { "type": "string", "maxLength": 200 },
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["PUBLIC", "STUDENT", "TEACHER", "COURSE_ADMIN", "MEZMUR_ADMIN", "SYSTEM_ADMIN"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "PENDING_APPROVAL", "REJECTED"] },
+        "spiritualFather": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "cohort": { "type": "string", "maxLength": 120 },
+        "gradeLevel": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "name", "email", "role", "status"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Sunday school spiritual course",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 250 },
+        "titleAm": { "type": "string", "maxLength": 250 },
+        "titleOm": { "type": "string", "maxLength": 250 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "descriptionAm": { "type": "string", "maxLength": 4000 },
+        "descriptionOm": { "type": "string", "maxLength": 4000 },
+        "category": { "type": "string", "maxLength": 120 },
+        "level": { "type": "string", "enum": ["BEGINNER", "INTERMEDIATE", "ADVANCED"] },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 200 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "isPublished": { "type": "boolean" },
+        "modulesCount": { "type": "number" },
+        "lessonsCount": { "type": "number" },
+        "durationWeeks": { "type": "number" }
+      },
+      "required": ["title", "titleAm", "category", "level", "isPublished"]
+    },
+    "CourseModule": {
+      "title": "CourseModule",
+      "description": "Module or chapter within a course",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 250 },
+        "titleAm": { "type": "string", "maxLength": 250 },
+        "titleOm": { "type": "string", "maxLength": 250 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "orderIndex": { "type": "number" }
+      },
+      "required": ["courseId", "title", "titleAm", "orderIndex"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Curriculum lesson unit",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "maxLength": 128 },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "moduleTitle": { "type": "string", "maxLength": 250 },
+        "moduleTitleAm": { "type": "string", "maxLength": 250 },
+        "moduleTitleOm": { "type": "string", "maxLength": 250 },
+        "title": { "type": "string", "maxLength": 250 },
+        "titleAm": { "type": "string", "maxLength": 250 },
+        "titleOm": { "type": "string", "maxLength": 250 },
+        "contentType": { "type": "string", "enum": ["VIDEO", "DOCUMENT", "TEXT"] },
+        "videoUrl": { "type": "string", "maxLength": 1000 },
+        "documentUrl": { "type": "string", "maxLength": 1000 },
+        "documentFileId": { "type": "string", "maxLength": 128 },
+        "documentName": { "type": "string", "maxLength": 250 },
+        "contentBody": { "type": "string", "maxLength": 20000 },
+        "durationMinutes": { "type": "number" },
+        "orderIndex": { "type": "number" }
+      },
+      "required": ["courseId", "title", "titleAm", "contentType"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Student enrollment and progress tracking",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["ENROLLED", "COMPLETED"] },
+        "progressPercent": { "type": "number" },
+        "completedLessonIds": { "type": "array" },
+        "enrolledAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["studentId", "courseId", "status", "progressPercent"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Quizzes and final exams (sanitized prompts for students)",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 250 },
+        "titleAm": { "type": "string", "maxLength": 250 },
+        "titleOm": { "type": "string", "maxLength": 250 },
+        "type": { "type": "string", "enum": ["QUIZ", "EXAM"] },
+        "timeLimitMinutes": { "type": "number" },
+        "passingScore": { "type": "number" },
+        "questions": { "type": "array" }
+      },
+      "required": ["courseId", "title", "type", "passingScore"]
+    },
+    "AssessmentKey": {
+      "title": "AssessmentKey",
+      "description": "Protected exam answer keys (strictly Teachers & Admins)",
+      "type": "object",
+      "properties": {
+        "assessmentId": { "type": "string", "maxLength": 128 },
+        "answers": { "type": "object" }
+      },
+      "required": ["assessmentId", "answers"]
+    },
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "Student exam submission with grade and feedback",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 200 },
+        "assessmentId": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "answers": { "type": "object" },
+        "teacherFeedback": { "type": "string", "maxLength": 2000 }
+      },
+      "required": ["studentId", "assessmentId", "score", "passed"]
+    },
+    "AttendanceSession": {
+      "title": "AttendanceSession",
+      "description": "Teacher attendance session and student records",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "maxLength": 128 },
+        "courseTitle": { "type": "string", "maxLength": 250 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "sessionDate": { "type": "string", "maxLength": 32 },
+        "cohort": { "type": "string", "maxLength": 120 },
+        "records": { "type": "array" }
+      },
+      "required": ["courseId", "teacherId", "sessionDate", "records"]
+    },
+    "Mezmur": {
+      "title": "Mezmur",
+      "description": "Sacred Orthodox Mezmur audio and Ge'ez lyrics",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 250 },
+        "titleAm": { "type": "string", "maxLength": 250 },
+        "titleOm": { "type": "string", "maxLength": 250 },
+        "artistChoir": { "type": "string", "maxLength": 200 },
+        "artistChoirAm": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 150 },
+        "language": { "type": "string", "enum": ["AMHARIC", "GEEZ", "OROMO", "TIGRINYA"] },
+        "audioUrl": { "type": "string", "maxLength": 1000 },
+        "audioFileId": { "type": "string", "maxLength": 128 },
+        "duration": { "type": "string", "maxLength": 32 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "lyricsGeEz": { "type": "string", "maxLength": 20000 },
+        "isPublished": { "type": "boolean" },
+        "plays": { "type": "number" }
+      },
+      "required": ["title", "titleAm", "category", "audioUrl", "isPublished"]
+    },
+    "MezmurCategory": {
+      "title": "MezmurCategory",
+      "description": "Sacred hymn category",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 150 },
+        "nameAm": { "type": "string", "maxLength": 150 },
+        "nameOm": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["name", "nameAm"]
+    },
+    "Playlist": {
+      "title": "Playlist",
+      "description": "Curated or personal Mezmur playlist",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 150 },
+        "nameAm": { "type": "string", "maxLength": 150 },
+        "nameOm": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 500 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "isPublic": { "type": "boolean" },
+        "mezmurIds": { "type": "array" }
+      },
+      "required": ["name", "nameAm", "ownerId", "isPublic"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Parish notice, exam schedule, or feast event",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 250 },
+        "titleAm": { "type": "string", "maxLength": 250 },
+        "titleOm": { "type": "string", "maxLength": 250 },
+        "body": { "type": "string", "maxLength": 5000 },
+        "bodyAm": { "type": "string", "maxLength": 5000 },
+        "bodyOm": { "type": "string", "maxLength": 5000 },
+        "category": { "type": "string", "enum": ["EVENT", "EXAM", "GENERAL", "FEAST"] },
+        "date": { "type": "string", "maxLength": 32 },
+        "author": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["title", "titleAm", "body", "category", "date"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Security and administrative audit trail",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "maxLength": 100 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "timestamp": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["actorId", "actorName", "action", "details", "timestamp"]
+    },
+    "AiConfig": {
+      "title": "AiConfig",
+      "description": "System administrator configuration for the Gemini AI Learning Assistant",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "dailyLimitPerStudent": { "type": "number" },
+        "monthlyGlobalLimit": { "type": "number" },
+        "allowQuizPrep": { "type": "boolean" },
+        "allowBibleExplanation": { "type": "boolean" },
+        "maxContextLessons": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["enabled", "dailyLimitPerStudent", "monthlyGlobalLimit", "allowQuizPrep", "allowBibleExplanation"]
+    },
+    "AiUsageLog": {
+      "title": "AiUsageLog",
+      "description": "Audit and quota tracking entry for student AI assistant interactions",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 200 },
+        "mode": { "type": "string", "enum": ["LESSON_QA", "BIBLE_SIMPLE", "QUIZ_PREP"] },
+        "lang": { "type": "string", "enum": ["am", "en", "om"] },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "lessonId": { "type": "string", "maxLength": 128 },
+        "uncertain": { "type": "boolean" },
+        "timestamp": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["userId", "userName", "mode", "lang", "timestamp"]
+    },
+    "MezmurMemorization": {
+      "title": "MezmurMemorization",
+      "description": "Per-student verse and full-song memorization progress for a Mezmur track",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "mezmurId": { "type": "string", "maxLength": 128 },
+        "memorizedVerseIndices": { "type": "array" },
+        "songMemorized": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["userId", "mezmurId", "memorizedVerseIndices", "songMemorized", "updatedAt"]
+    },
+    "AchievementRule": {
+      "title": "AchievementRule",
+      "description": "Configurable Sunday School achievement badge rule and threshold",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["COURSE", "MEZMUR", "ATTENDANCE", "STREAK"] },
+        "threshold": { "type": "number" },
+        "title": { "type": "string", "maxLength": 200 },
+        "titleAm": { "type": "string", "maxLength": 200 },
+        "titleOm": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 500 },
+        "descriptionAm": { "type": "string", "maxLength": 500 },
+        "descriptionOm": { "type": "string", "maxLength": 500 },
+        "badgeIcon": { "type": "string", "maxLength": 32 },
+        "tier": { "type": "string", "enum": ["BRONZE", "SILVER", "GOLD"] },
+        "isEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["code", "category", "threshold", "title", "titleAm", "tier", "isEnabled"]
+    },
+    "StudentAchievement": {
+      "title": "StudentAchievement",
+      "description": "Earned achievement badge awarded automatically to a student",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "ruleId": { "type": "string", "maxLength": 128 },
+        "ruleCode": { "type": "string", "maxLength": 64 },
+        "earnedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["studentId", "ruleId", "ruleCode", "earnedAt"]
+    },
+    "CertificateTemplate": {
+      "title": "CertificateTemplate",
+      "description": "Orthodox Tewahedo certificate layout template managed by System Admin",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 150 },
+        "nameAm": { "type": "string", "maxLength": 150 },
+        "nameOm": { "type": "string", "maxLength": 150 },
+        "schoolNameAm": { "type": "string", "maxLength": 250 },
+        "schoolNameEn": { "type": "string", "maxLength": 250 },
+        "schoolNameOm": { "type": "string", "maxLength": 250 },
+        "primaryColor": { "type": "string", "maxLength": 32 },
+        "accentColor": { "type": "string", "maxLength": 32 },
+        "isDefault": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name", "nameAm", "primaryColor", "accentColor", "isDefault"]
+    },
+    "IssuedCertificate": {
+      "title": "IssuedCertificate",
+      "description": "Immutable verified course completion certificate with revocation status",
+      "type": "object",
+      "properties": {
+        "certificateCode": { "type": "string", "maxLength": 64 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 200 },
+        "baptismalName": { "type": "string", "maxLength": 200 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "courseTitle": { "type": "string", "maxLength": 250 },
+        "courseTitleAm": { "type": "string", "maxLength": 250 },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "gradeScorePercent": { "type": "number" },
+        "gradeLabel": { "type": "string", "maxLength": 120 },
+        "completionDate": { "type": "string", "maxLength": 64 },
+        "issuedAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["VALID", "REVOKED"] },
+        "revokeReason": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["certificateCode", "studentId", "studentName", "courseId", "status", "issuedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles"
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Spiritual curriculum courses"
+    },
+    "/modules/{moduleId}": {
+      "schema": { "$ref": "#/entities/CourseModule" },
+      "description": "Course modules and chapters"
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "Modular course lessons"
+    },
+    "/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Student enrollments and progress"
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "Course quizzes and exams"
+    },
+    "/assessmentKeys/{assessmentId}": {
+      "schema": { "$ref": "#/entities/AssessmentKey" },
+      "description": "Protected assessment answer keys"
+    },
+    "/examAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttempt" },
+      "description": "Student assessment submissions"
+    },
+    "/attendanceSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AttendanceSession" },
+      "description": "Class attendance records"
+    },
+    "/mezmurs/{mezmurId}": {
+      "schema": { "$ref": "#/entities/Mezmur" },
+      "description": "Hymns audio collection and lyrics"
+    },
+    "/mezmurCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/MezmurCategory" },
+      "description": "Sacred hymn categories"
+    },
+    "/playlists/{playlistId}": {
+      "schema": { "$ref": "#/entities/Playlist" },
+      "description": "Curated and saved Mezmur playlists"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Parish announcements and feast calendar"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Platform audit log"
+    },
+    "/aiSettings/{docId}": {
+      "schema": { "$ref": "#/entities/AiConfig" },
+      "description": "AI Learning Assistant settings and quotas"
+    },
+    "/aiUsageLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AiUsageLog" },
+      "description": "AI Learning Assistant usage and quota logs"
+    },
+    "/mezmurMemorizations/{recordId}": {
+      "schema": { "$ref": "#/entities/MezmurMemorization" },
+      "description": "Student Mezmur verse and song memorization records"
+    },
+    "/achievementRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/AchievementRule" },
+      "description": "Configurable achievement badge rules"
+    },
+    "/studentAchievements/{awardId}": {
+      "schema": { "$ref": "#/entities/StudentAchievement" },
+      "description": "Earned student achievement records"
+    },
+    "/certificateTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/CertificateTemplate" },
+      "description": "Sunday School certificate design templates"
+    },
+    "/issuedCertificates/{certId}": {
+      "schema": { "$ref": "#/entities/IssuedCertificate" },
+      "description": "Verified course completion certificates"
+    }
+  }
+}
